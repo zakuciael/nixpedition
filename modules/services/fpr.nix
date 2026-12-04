@@ -43,7 +43,10 @@
         allowedTCPPorts = [
           config.services.frp.instances."".settings.bindPort
           25565 # Minecraft server
-          1500 # Piravet custom port
+          25564 # Minecraft Voice chat server
+        ];
+        allowedUDPPorts = [
+          19132 # Minecraft Bedrock server
         ];
       };
     };
