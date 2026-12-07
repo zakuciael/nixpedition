@@ -54,6 +54,8 @@
             secret = true;
             owner = cfg.user;
             inherit (cfg) group;
+            # Group-readable so other local services can use the vars path directly.
+            mode = "0440";
           };
 
           script = /* bash */ ''
