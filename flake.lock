@@ -416,17 +416,14 @@
       "inputs": {
         "nixpkgs": [
           "nixpkgs"
-        ],
-        "treefmt-nix": [
-          "treefmt-nix"
         ]
       },
       "locked": {
-        "lastModified": 1791143233,
-        "narHash": "sha256-2asjwqMkKDh/U6TKwl1knwP1+pEcJ6jiyHfSXM5d0Xo=",
+        "lastModified": 1798197876,
+        "narHash": "sha256-q7DzX4DZJ1eLeQtbwEEmY1Uj4vzB3DxHcdF08jG8GjY=",
         "owner": "Mic92",
         "repo": "niks3",
-        "rev": "e267d5059523804babff017863b88682d139db34",
+        "rev": "fad8dfbf435a7f2519c101122e61c8731efb3066",
         "type": "github"
       },
       "original": {
@@ -561,17 +558,14 @@
       "inputs": {
         "nixpkgs": [
           "nixpkgs"
-        ],
-        "treefmt-nix": [
-          "treefmt-nix"
         ]
       },
       "locked": {
-        "lastModified": 1791141080,
-        "narHash": "sha256-T0Fp855uzlorNN+OdzYN58aa3FnQV+sveHE8ytCSZhk=",
+        "lastModified": 1796279545,
+        "narHash": "sha256-KapD+CB0ot7jPfP1W6IwdEYjGKacsDql4JA1KuJmvWQ=",
         "owner": "Mic92",
         "repo": "nixbot",
-        "rev": "7b5e5cb3b4d7a88ddfe3b5544dbb1c5a3a07e320",
+        "rev": "21b4bfd2c669e576d98c4ebe7587671d1c4c59fc",
         "type": "github"
       },
       "original": {

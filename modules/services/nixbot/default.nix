@@ -2,10 +2,7 @@
 {
   flake-file.inputs.nixbot = {
     url = "github:Mic92/nixbot";
-    inputs = {
-      nixpkgs.follows = "nixpkgs";
-      treefmt-nix.follows = "treefmt-nix";
-    };
+    inputs.nixpkgs.follows = "nixpkgs";
   };
 
   services.nixbot.nixos =
@@ -28,10 +25,10 @@
         github
         ;
 
-      # DetSys nej for eval; nixpkgs nix for the CLI nixbot puts on PATH.
-      # Determinate Nix breaks `nix flake archive --dry-run` on unlocked
-      # worktrees ("cannot compute store path for unlocked input"), which
-      # nixbot uses to GC-root flake inputs after prefetch.
+      # NixBot puts nix-eval-jobs.nix on PATH. The Determinate evaluator
+      # lacks that attribute, and its CLI fails `nix flake archive --dry-run`
+      # on unlocked worktrees. Drop the override once the evaluator exposes
+      # a CLI that passes NixBot's prefetch tests for locked and unlocked inputs.
       determinate-nix-eval-jobs = pkgs.determinate-nix-eval-jobs.overrideAttrs (old: {
         passthru = (old.passthru or { }) // {
           nix = pkgs.nixVersions.latest;
