@@ -1,5 +1,37 @@
 { inputs, ... }:
+let
+  withDeploymentPins =
+    package:
+    package.overridePythonAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./deployment-pins.patch ];
+      postPatch = (old.postPatch or "") + ''
+        cp ${./deployment_pins.py} nixbot/deployment_pins.py
+      '';
+    });
+in
 {
+  perSystem =
+    { inputs', pkgs, ... }:
+    let
+      bot = withDeploymentPins inputs'.nixbot.packages.nixbot;
+    in
+    {
+      checks.nixbot-deployment-pins = bot.overridePythonAttrs (old: {
+        nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [
+          pkgs.git
+          pkgs.postgresql.out
+          bot.pythonModule.pkgs.pytest
+          bot.pythonModule.pkgs.pytest-asyncio
+          bot.pythonModule.pkgs.pytest-timeout
+        ];
+        preBuild = ''
+          export HOME=$(mktemp -d)
+          cp ${./test_deployment_pins.py} nixbot/tests/test_deployment_pins.py
+          python -m pytest -o addopts= -v nixbot/tests/test_{deployment_pins,webhooks,post_build}.py
+        '';
+      });
+    };
+
   flake-file.inputs.nixbot = {
     url = "github:Mic92/nixbot";
     inputs = {
@@ -62,7 +94,13 @@
             useHTTPS = true;
 
             packages = {
-              inherit (inputs'.nixbot.packages) nixbot;
+              # A push can reuse a PR build without running any postBuildSteps.
+              # Queue deployment pins from the server's aggregate result instead.
+              nixbot =
+                let
+                  package = inputs'.nixbot.packages.nixbot;
+                in
+                if !config.services.niks3.enable then package else withDeploymentPins package;
               nix-eval-jobs = determinate-nix-eval-jobs;
             };
 
@@ -105,9 +143,6 @@
             niks3Cfg = config.services.niks3;
           in
           mkIf niks3Cfg.enable {
-            # Needed to read the niks3 API token
-            users.users.nixbot.extraGroups = [ niks3Cfg.group ];
-
             services.nixbot = {
               niks3 = {
                 enable = true;
@@ -115,7 +150,7 @@
                 authTokenFile = niks3Cfg.apiTokenFile;
               };
 
-              # Publish <project>.<channel>.<hostname> pins after successful
+              # Keep the existing main and testing pins after successful
               # host-system builds. Gating lives in the script; failures fail
               # the attr (publication is a gate).
               postBuildSteps = [
@@ -123,9 +158,10 @@
                   name = "Pin NixOS host to niks3";
                   environment = {
                     NIKS3_SERVER_URL = niks3Cfg.serverUrl;
-                    NIKS3_AUTH_TOKEN_FILE = niks3Cfg.apiTokenFile;
+                    NIKS3_AUTH_TOKEN_FILE = "/run/credentials/nixbot.service/niks3-auth-token";
 
                     ATTR = interpolate "%(prop:attr)s";
+                    BRANCH_PUSH = interpolate "%(prop:branch_push)s";
                     BRANCH = interpolate "%(prop:branch)s";
                     DEFAULT_BRANCH = interpolate "%(prop:default_branch)s";
                     OUT_LINK = interpolate "%(prop:out_link)s";

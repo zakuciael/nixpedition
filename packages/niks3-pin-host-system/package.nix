@@ -7,6 +7,11 @@ writeShellApplication {
   name = "niks3-pin-host-system";
   runtimeInputs = [ inputs.niks3.packages.${stdenv.hostPlatform.system}.default ];
   text = ''
+    # PRs carry the base branch name. Tags can also be named like branches.
+    if [[ "''${BRANCH_PUSH:-}" != 1 ]]; then
+      exit 0
+    fi
+
     : "''${ATTR:?ATTR is required}"
     : "''${BRANCH:?BRANCH is required}"
     : "''${DEFAULT_BRANCH:?DEFAULT_BRANCH is required}"

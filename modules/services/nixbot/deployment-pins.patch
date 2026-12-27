@@ -1,0 +1,51 @@
+--- a/nixbot/webhooks.py
++++ b/nixbot/webhooks.py
+@@ -146,2 +146,3 @@
+     tag: str | None = None
++    branch_push: bool = False
+
+@@ -353,2 +354,3 @@
+             tag=tag,
++            branch_push=tag is None,
+         )
+--- a/nixbot/events.py
++++ b/nixbot/events.py
+@@ -52,2 +52,3 @@
+     tag: str | None = None
++    branch_push: bool = False
+
+--- a/nixbot/post_build.py
++++ b/nixbot/post_build.py
+@@ -57,2 +57,3 @@
+         "branch": event.branch,
++        "branch_push": "1" if event.branch_push else "",
+         "revision": event.commit_sha,
+--- a/nixbot/service.py
++++ b/nixbot/service.py
+@@ -18,3 +18,3 @@
+
+-from . import approval, db, discovery, restart_dispatch, schedule_runner
++from . import approval, db, deployment_pins, discovery, restart_dispatch, schedule_runner
+ from .config import ScheduleWhen
+@@ -174,2 +174,6 @@
+         try:
++            await deployment_pins.enqueue(self.service, event, build, result)
++        except Exception:
++            logger.exception("Could not queue deployment pins for build %s", build.id_)
++        try:
+             await self.inner.build_finished(event, build, result)
+@@ -467,2 +471,3 @@
+             tag=change.tag,
++            branch_push=change.branch_push,
+         )
+@@ -660,2 +665,4 @@
+             )
++        elif item.kind == "deployment-pins":
++            await deployment_pins.publish(self, **payload)
+         elif item.kind == "rerun":
+--- a/nixbot/tests/test_webhooks.py
++++ b/nixbot/tests/test_webhooks.py
+@@ -133,2 +133,3 @@
+         commit_message="fix things",
++        branch_push=True,
+     )
