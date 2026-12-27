@@ -74,12 +74,22 @@
         oidc.providers.github = {
           issuer = "https://token.actions.githubusercontent.com";
           audience = "https://${domain}";
-          boundClaims = {
-            repository_owner = [
-              "zakuciael"
-              "Wittano"
-            ];
-          };
+          rules = [
+            {
+              boundClaims.repository_owner = [
+                "zakuciael"
+                "Wittano"
+              ];
+              scopes = [ "write" ];
+            }
+            {
+              # Reserve deployment pins for admins. An empty list of allowed
+              # owners makes this rule impossible to satisfy with a GitHub token.
+              boundClaims.repository_owner = [ ];
+              scopes = [ "write" ];
+              pins = [ "*.deploy.*" ];
+            }
+          ];
         };
       };
     };
