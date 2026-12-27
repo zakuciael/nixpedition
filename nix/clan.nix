@@ -5,7 +5,12 @@
   ...
 }:
 let
-  inherit (lib) mkOption types;
+  inherit (lib)
+    mapAttrs
+    mkForce
+    mkOption
+    types
+    ;
   inherit (flake-parts-lib) mkPerSystemOption;
 in
 {
@@ -47,10 +52,30 @@ in
       };
     };
 
-    flake.clan = {
-      meta.name = "nixpedition";
-      meta.domain = "nixpedition";
-    };
+    flake.clan =
+      { config, ... }:
+      {
+        meta = {
+          name = "nixpedition";
+          domain = "nixpedition";
+        };
+
+        # Clan forces nixpkgs.pkgs for generators, which conflicts with per-host
+        # nixpkgs.config. Set only the platform until Clan stops overriding pkgs.
+        clanInternals.machines =
+          config.clanInternals.systems
+          |> mapAttrs (
+            system: _:
+            config.nixosConfigurations
+            |> mapAttrs (
+              _: machine:
+              machine.extendModules {
+                modules = [ { nixpkgs.hostPlatform = mkForce system; } ];
+              }
+            )
+          )
+          |> mkForce;
+      };
 
     perSystem =
       {
