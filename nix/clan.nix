@@ -31,9 +31,10 @@ in
   config = {
     flake-file.inputs = {
       clan-core = {
-        url = "github:zakuciael/clan-core";
+        # Nixpkgs 26.11 removed nix_2_31. Keep Clan's own input until its CLI
+        # builds with the same Nixpkgs as the 26.11 hosts.
+        url = "https://git.clan.lol/clan/clan-core/archive/26.05.tar.gz";
         inputs = {
-          nixpkgs.follows = "nixpkgs";
           flake-parts.follows = "flake-parts";
           systems.follows = "systems";
           sops-nix.follows = "sops-nix";

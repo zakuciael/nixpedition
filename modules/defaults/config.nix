@@ -38,23 +38,16 @@ in
           ...
         }:
         {
-          # Silence the `x86_64-darwin` deprecation warning.
-          nixpkgs.config.allowDeprecatedx86_64Darwin = true;
-
           system.stateVersion = "26.05";
           home-manager = {
             useGlobalPkgs = true;
             useUserPackages = true;
           };
 
-          clan = {
-            # Disable graphics for VMs (make it opt-in)
-            virtualisation.graphics = mkDefault false;
-            core = {
-              enableRecommendedDefaults = true;
-              # Disable clan's `state-version` var
-              settings.state-version.enable = false;
-            };
+          clan.core = {
+            enableRecommendedDefaults = true;
+            # Both hosts set system.stateVersion above.
+            settings.state-version.enable = false;
           };
 
           boot.loader = {

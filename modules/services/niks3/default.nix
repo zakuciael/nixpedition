@@ -29,9 +29,13 @@
       # Keep the binary cache up through activation; restart after deploy.
       clan.core.deployment.deferRestart = [ "niks3" ];
 
+      # Keep the local database available without starting the S3 client.
       virtualisation.vmVariant = {
-        networking.firewall.allowedTCPPorts = [ port ];
-        services.niks3.httpAddr = "0.0.0.0:${toString port}";
+        services.niks3.gc.enable = lib.mkForce false;
+        systemd = {
+          services.niks3.enable = false;
+          sockets.niks3.enable = false;
+        };
       };
 
       services.niks3 = {

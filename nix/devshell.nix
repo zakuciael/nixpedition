@@ -1,4 +1,3 @@
-{ lib, ... }:
 {
   perSystem =
     {
@@ -32,12 +31,8 @@
             echo "Welcome to the \`nixpedition\` direnv shell!"
             echo ""
 
-            echo "NOTE: In order run VMs you need to add \`virt-viewer\` to your systems pkgs."
-            echo "      This is due to the \`spice\` URL protocol not being registered in the system."
-            echo ""
-
-            echo "To run a VM use \`clan vms run <machine> -p 2222:2222\` command."
-            echo "If you need to register system protected ports (ports below 1024) run the above command with \`sudo -E\`."
+            echo "Run a disposable VM with nix run .#vm-<machine>."
+            echo "Press Ctrl+A, then X to quit. See README.md for port forwarding."
             echo ""
           '';
         };

@@ -40,6 +40,14 @@
 
       config = mkMerge [
         {
+          virtualisation.vmVariant = {
+            systemd = {
+              services.nixbot.enable = false;
+              sockets.nixbot.enable = false;
+            };
+            services.nixbot.effects.perRepoSecretFiles = lib.mkForce { };
+          };
+
           # Keep Nixbot service through activation; restart after deploy.
           clan.core.deployment.deferRestart = [ "nixbot" ];
 

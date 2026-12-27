@@ -20,6 +20,7 @@
 <p align="center">
   <a href="#directory-structure">Directory structure</a> •
   <a href="#machines">Machines</a> •
+  <a href="#local-testing">Local testing</a> •
   <a href="#screenshots">Screenshots</a> •
   <a href="#credits--attributions">Credits & Attributions</a> •
   <a href="#license">License</a>
@@ -61,6 +62,30 @@ Here is a list of all my machines running NixOS:
 - [**Francois**](/modules/hosts/francois) - VPS for publicly available services.
 
 Each machine can communicate with each other using [Tailscale](https://tailscale.com/).
+
+## Local testing
+
+On x86_64 Linux, run either machine in a disposable QEMU VM:
+
+```sh
+nix run .#vm-esquie
+nix run .#vm-francois
+```
+
+The serial console logs you in as root. Run `systemctl --failed` to check the boot.
+Use `poweroff` for a normal shutdown, or press Ctrl+A then X to quit QEMU.
+The VM discards its filesystem on exit.
+
+The guest has no external network access or forwarded ports by default.
+To forward SSH to a free port on localhost, set `QEMU_NET_OPTS` when you start the VM:
+
+```sh
+QEMU_NET_OPTS=hostfwd=tcp:127.0.0.1:2222-:2222 nix run .#vm-francois
+```
+
+The VM keeps the configured SSH public keys. Each boot generates new host keys.
+The VM skips SOPS decryption. On Francois, PostgreSQL and Traefik run locally,
+FRP uses a test token, and Terraform, NixBot and niks3 stay off.
 
 ## Screenshots
 

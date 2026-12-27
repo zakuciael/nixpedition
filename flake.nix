@@ -26,10 +26,9 @@
 
   inputs = {
     clan-core = {
-      url = "github:zakuciael/clan-core";
+      url = "https://git.clan.lol/clan/clan-core/archive/26.05.tar.gz";
       inputs = {
         flake-parts.follows = "flake-parts";
-        nixpkgs.follows = "nixpkgs";
         sops-nix.follows = "sops-nix";
         systems.follows = "systems";
       };

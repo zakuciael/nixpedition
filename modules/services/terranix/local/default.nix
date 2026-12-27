@@ -14,20 +14,25 @@
     {
       options.services.terranix = localModule pkgs;
 
-      config.systemd.services.terranix = {
-        after = [ "network.target" ];
-        wantedBy = [ "multi-user.target" ];
+      config = {
+        # The guest must never apply Terraform changes.
+        virtualisation.vmVariant.systemd.services.terranix.enable = false;
 
-        environment = {
-          TF_LOG = "debug";
-          TF_INPUT = "false"; # Disable user input
-        };
+        systemd.services.terranix = {
+          after = [ "network.target" ];
+          wantedBy = [ "multi-user.target" ];
 
-        restartTriggers = [ "${cfg.workdir}/config.tf.json" ];
+          environment = {
+            TF_LOG = "debug";
+            TF_INPUT = "false"; # Disable user input
+          };
 
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = "${lib.getExe cfg.result.scripts.apply}";
+          restartTriggers = [ "${cfg.workdir}/config.tf.json" ];
+
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${lib.getExe cfg.result.scripts.apply}";
+          };
         };
       };
     };
