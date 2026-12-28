@@ -41,6 +41,8 @@
       config = mkMerge [
         {
           virtualisation.vmVariant = {
+            vm.secretGenerators."vars/nixbot-access-tokens/nix.conf" = "echo '# No private inputs in the VM'";
+
             networking.firewall.allowedTCPPorts = [ config.services.nixbot.port ];
             services.nixbot = {
               domain = lib.mkForce "localhost";

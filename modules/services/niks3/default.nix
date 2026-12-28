@@ -37,6 +37,9 @@
           url = "http://127.0.0.1:${toString port}";
         in
         {
+          vm.secretGenerators."vars/niks3-signing-key/key" =
+            "${lib.getExe config.nix.package} key generate-secret --key-name vm-cache-1";
+
           networking.firewall.allowedTCPPorts = [ port ];
           environment.systemPackages = [ cfg.package ];
           services.niks3 = {
