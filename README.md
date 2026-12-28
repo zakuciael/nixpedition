@@ -91,12 +91,6 @@ Each guest generates fresh SSH host keys, an age key and test secrets.
 sops-nix decrypts them and renders the configured templates.
 The VM keeps the configured SSH public keys. It needs no production decryption key.
 
-Francois runs PostgreSQL, FRP, Traefik, NixBot and niks3.
-NixBot uses the guest's niks3 server. The cache uses local S3 storage provided by rclone.
-GitHub integration and Terraform apply stay disabled.
-With the example above, check NixBot from the host with `curl http://127.0.0.1:8010/health`.
-Forward port 5751 for niks3 or 8080 for the Traefik dashboard.
-
 ## Screenshots
 
 _(screenshots coming soon)_
