@@ -65,23 +65,27 @@ Each machine can communicate with each other using [Tailscale](https://tailscale
 
 ## Local testing
 
-On x86_64 Linux, run either machine in a disposable QEMU VM:
+On x86_64 Linux, run either machine in a disposable QEMU VM.
 
 ```sh
 nix run .#vm-esquie
-nix run .#vm-francois
+nix run .#vm-francois -- --help
+nix run .#vm-francois -- -p 2222:2222 -p 8080:8080 -s "$PWD:repo"
 ```
+
+In a shallow clone, use `nix run "git+file://$PWD?shallow=1#vm-francois" -- -p 2222:2222` from the repository root.
+
+- Repeat `-p` or `--publish HOST:GUEST` to forward TCP ports on `127.0.0.1`.
+  The guest firewall still applies. SSH listens on port 2222.
+- Repeat `-s` or `--share DIR:NAME` to mount a host directory at `/mnt/NAME` read-only.
+  Append `:rw` to let the guest change host files. These changes survive shutdown.
+- The guest has no forwarded ports or external access by default.
+  Add `--network` to allow outbound connections.
 
 The serial console logs you in as root. Run `systemctl --failed` to check the boot.
-Use `poweroff` for a normal shutdown, or press Ctrl+A then X to quit QEMU.
-The VM discards its filesystem on exit.
-
-The guest has no external network access or forwarded ports by default.
-To forward SSH to a free port on localhost, set `QEMU_NET_OPTS` when you start the VM:
-
-```sh
-QEMU_NET_OPTS=hostfwd=tcp:127.0.0.1:2222-:2222 nix run .#vm-francois
-```
+Run `poweroff` or press Ctrl+A then X to quit QEMU.
+Each run creates a sparse 50 GiB qcow2 disk under `${XDG_CACHE_HOME:-$HOME/.cache}/nixpedition`.
+The root filesystem and Nix store writes use this disk. The runner deletes it on exit.
 
 The VM keeps the configured SSH public keys. Each boot generates new host keys.
 The VM skips SOPS decryption. On Francois, PostgreSQL and Traefik run locally,
