@@ -37,7 +37,9 @@ def main(vm, name, args):
     shares = {}
     for value in options.share:
         # Leave room for "vm-" in the 9p mount tag.
-        match = re.fullmatch(r"([^:]+):([a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,27})(:rw)?", value)
+        match = re.fullmatch(
+            r"([^:]+):([a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,27})(:rw)?", value
+        )
         if not match:
             parser.error(f"expected DIR:NAME[:rw], got {value!r}")
         source, tag, writable = match.groups()
@@ -49,9 +51,13 @@ def main(vm, name, args):
         # QEMU uses doubled commas to escape separators in option values.
         source = str(path).replace(",", ",,")
         mode = "off" if writable else "on"
-        shares[tag] = f"local,path={source},security_model=none,mount_tag=vm-{tag},readonly={mode}"
+        shares[tag] = (
+            f"local,path={source},security_model=none,"
+            f"mount_tag=vm-{tag},readonly={mode}"
+        )
 
-    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "nixpedition"
+    cache_home = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+    cache = Path(cache_home) / "nixpedition"
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=f"{name}-", dir=cache) as tmp:
         network = ["restrict=off"] if options.network else []

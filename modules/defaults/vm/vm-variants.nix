@@ -16,10 +16,15 @@
         lib.nameValuePair "vm-${name}" {
           type = "app";
           program =
-            pkgs.writeShellScript "vm-${name}" ''
-              exec ${lib.getExe pkgs.python3} ${./run-vm.py} ${lib.getExe vm} ${lib.escapeShellArg name} "$@"
-            ''
-            |> toString;
+            pkgs.writers.writePython3Bin "vm-${name}" {
+              makeWrapperArgs = [
+                "--add-flag"
+                (lib.getExe vm)
+                "--add-flag"
+                name
+              ];
+            } ./run-vm.py
+            |> lib.getExe;
           meta.description = "Run ${name} in a disposable QEMU VM";
         }
       );
