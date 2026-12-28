@@ -2,7 +2,6 @@
   services.frp.nixos =
     {
       config,
-      lib,
       pkgs,
       ...
     }:
@@ -17,12 +16,6 @@
           dd if=/dev/urandom bs=512 count=1 2>/dev/null | base64 -i -w 0 > $out/token
         '';
         runtimeInputs = [ pkgs.coreutils ];
-      };
-
-      # Exercise the server with a test token and no SOPS dependency.
-      virtualisation.vmVariant.systemd.services.frp.serviceConfig = {
-        LoadCredential = lib.mkForce [ ];
-        SetCredential = "frp-auth-token:local-test";
       };
 
       services.frp.instances."" = {

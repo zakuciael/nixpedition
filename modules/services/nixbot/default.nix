@@ -41,11 +41,12 @@
       config = mkMerge [
         {
           virtualisation.vmVariant = {
-            systemd = {
-              services.nixbot.enable = false;
-              sockets.nixbot.enable = false;
+            networking.firewall.allowedTCPPorts = [ config.services.nixbot.port ];
+            services.nixbot = {
+              domain = lib.mkForce "localhost";
+              useHTTPS = lib.mkForce false;
+              github.enable = lib.mkForce false;
             };
-            services.nixbot.effects.perRepoSecretFiles = lib.mkForce { };
           };
 
           # Keep Nixbot service through activation; restart after deploy.
@@ -86,25 +87,26 @@
             evalWorkerCount = eval.worker_count;
             evalMaxMemorySize = eval.memory_limit;
 
-            github = {
-              enable = true;
-
-              # GitHub App configuration.
-              appId = github.app_id;
-              appSecretKeyFile =
-                config.clan.core.vars.generators.nixbot-github-app-private-key.files.private_key.path;
-
-              # The webhook secret configured in the GitHub App settings.
-              webhookSecretFile = config.clan.core.vars.generators.nixbot-webhook-secret.files.secret.path;
-              #  OAuth credentials for the login button (from the same GitHub App).
-              oauthId = github.oauth_id;
-              oauthSecretFile = config.clan.core.vars.generators.nixbot-github-oauth-secret.files.secret.path;
-
-              # All repositories with this topic will be built.
-              topic = "nixbot";
-            };
+            github.enable = true;
           };
         }
+        (mkIf config.services.nixbot.github.enable {
+          services.nixbot.github = {
+            # GitHub App configuration.
+            appId = github.app_id;
+            appSecretKeyFile =
+              config.clan.core.vars.generators.nixbot-github-app-private-key.files.private_key.path;
+
+            # The webhook secret configured in the GitHub App settings.
+            webhookSecretFile = config.clan.core.vars.generators.nixbot-webhook-secret.files.secret.path;
+            #  OAuth credentials for the login button (from the same GitHub App).
+            oauthId = github.oauth_id;
+            oauthSecretFile = config.clan.core.vars.generators.nixbot-github-oauth-secret.files.secret.path;
+
+            # All repositories with this topic will be built.
+            topic = "nixbot";
+          };
+        })
         (
           let
             niks3Cfg = config.services.niks3;

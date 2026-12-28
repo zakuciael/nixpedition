@@ -13,6 +13,7 @@
       host,
       config,
       lib,
+      pkgs,
       ...
     }:
     let
@@ -29,14 +30,53 @@
       # Keep the binary cache up through activation; restart after deploy.
       clan.core.deployment.deferRestart = [ "niks3" ];
 
-      # Keep the local database available without starting the S3 client.
-      virtualisation.vmVariant = {
-        services.niks3.gc.enable = lib.mkForce false;
-        systemd = {
-          services.niks3.enable = false;
-          sockets.niks3.enable = false;
+      virtualisation.vmVariant =
+        { config, ... }:
+        let
+          cfg = config.services.niks3;
+          url = "http://127.0.0.1:${toString port}";
+        in
+        {
+          networking.firewall.allowedTCPPorts = [ port ];
+          environment.systemPackages = [ cfg.package ];
+          services.niks3 = {
+            httpAddr = "0.0.0.0:${toString port}";
+            serverUrl = lib.mkForce url;
+            cacheUrl = lib.mkForce url;
+            readProxy.enable = lib.mkForce true;
+            oidc.providers = lib.mkForce { };
+            abortIncompleteUploadsDays = 0;
+            s3 = {
+              endpoint = lib.mkForce "127.0.0.1:9000";
+              bucket = lib.mkForce "vm-cache";
+              region = lib.mkForce "us-east-1";
+              useSSL = lib.mkForce false;
+            };
+          };
+
+          # Serve the guest's own cache directory using the same SOPS credentials as niks3.
+          systemd.services = {
+            niks3 = {
+              requires = [ "vm-s3.service" ];
+              after = [ "vm-s3.service" ];
+            };
+            vm-s3 = {
+              serviceConfig = {
+                DynamicUser = true;
+                StateDirectory = "vm-s3";
+                LoadCredential = [
+                  "access:${cfg.s3.accessKeyFile}"
+                  "secret:${cfg.s3.secretKeyFile}"
+                ];
+              };
+              script = ''
+                mkdir -p "$STATE_DIRECTORY/${cfg.s3.bucket}"
+                export RCLONE_AUTH_KEY="\"$(cat "$CREDENTIALS_DIRECTORY/access"),$(cat "$CREDENTIALS_DIRECTORY/secret")\""
+                exec ${lib.getExe pkgs.rclone} serve s3 "$STATE_DIRECTORY" --addr ${cfg.s3.endpoint}
+              '';
+            };
+          };
         };
-      };
 
       services.niks3 = {
         enable = true;

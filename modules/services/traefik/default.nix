@@ -144,13 +144,10 @@
           "${pkgs.letsencrypt-staging-cacert}/etc/ssl/certs/ca-bundle.pem"
         ];
 
-        services.traefik = {
-          environmentFiles = lib.mkForce [ ];
-          staticConfigOptions = {
-            api.insecure = true;
-            log.level = "TRACE";
-            certificatesResolvers.cloudflare.acme.caServer = "https://acme-staging-v02.api.letsencrypt.org/directory";
-          };
+        services.traefik.staticConfigOptions = {
+          api.insecure = true;
+          log.level = "TRACE";
+          certificatesResolvers.cloudflare.acme.caServer = "https://acme-staging-v02.api.letsencrypt.org/directory";
         };
       };
     };

@@ -70,7 +70,7 @@ On x86_64 Linux, run either machine in a disposable QEMU VM.
 ```sh
 nix run .#vm-esquie
 nix run .#vm-francois -- --help
-nix run .#vm-francois -- -p 2222:2222 -p 8080:8080 -s "$PWD:repo"
+nix run .#vm-francois -- -p 2222:2222 -p 8010:8010 -s "$PWD:repo"
 ```
 
 In a shallow clone, use `nix run "git+file://$PWD?shallow=1#vm-francois" -- -p 2222:2222` from the repository root.
@@ -87,9 +87,15 @@ Run `poweroff` or press Ctrl+A then X to quit QEMU.
 Each run creates a sparse 50 GiB qcow2 disk under `${XDG_CACHE_HOME:-$HOME/.cache}/nixpedition`.
 The root filesystem and Nix store writes use this disk. The runner deletes it on exit.
 
-The VM keeps the configured SSH public keys. Each boot generates new host keys.
-The VM skips SOPS decryption. On Francois, PostgreSQL and Traefik run locally,
-FRP uses a test token, and Terraform, NixBot and niks3 stay off.
+Each guest generates fresh SSH host keys, an age key and test secrets.
+sops-nix decrypts them and renders the configured templates.
+The VM keeps the configured SSH public keys. It needs no production decryption key.
+
+Francois runs PostgreSQL, FRP, Traefik, NixBot and niks3.
+NixBot uses the guest's niks3 server. The cache uses local S3 storage provided by rclone.
+GitHub integration and Terraform apply stay disabled.
+With the example above, check NixBot from the host with `curl http://127.0.0.1:8010/health`.
+Forward port 5751 for niks3 or 8080 for the Traefik dashboard.
 
 ## Screenshots
 
