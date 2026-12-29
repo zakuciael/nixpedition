@@ -25,14 +25,12 @@
 
       format = pkgs.formats.json { };
       cfg = config.services.traefik;
+      cloudflare = cfg.cloudflare.enable;
     in
     {
       networking.firewall = {
-        allowedTCPPorts = [
-          80
-          443
-        ];
-        allowedUDPPorts = [ 443 ];
+        allowedTCPPorts = [ 80 ] ++ lib.optional cloudflare 443;
+        allowedUDPPorts = lib.optional cloudflare 443;
       };
 
       services.traefik = {
@@ -40,19 +38,20 @@
 
         # Set the group to the currently enabled OCI Containers backend, so that the Docker/Podman integration works.
         group = config.virtualisation.oci-containers.backend;
-        environmentFiles = [ config.sops.templates."traefik/envs".path ];
 
         staticConfigOptions = {
           entryPoints = {
             http = {
               address = ":80";
               asDefault = true;
-              http.redirections.entrypoint = {
-                to = "https";
-                scheme = "https";
+              http = lib.mkIf cloudflare {
+                redirections.entrypoint = {
+                  to = "https";
+                  scheme = "https";
+                };
               };
             };
-            https = {
+            https = lib.mkIf cloudflare {
               address = ":443";
               asDefault = true;
               http.tls.certResolver = "cloudflare";
@@ -95,13 +94,15 @@
           };
           accessLog.format = "common";
 
-          certificatesResolvers.cloudflare.acme = {
-            dnsChallenge = {
-              provider = "cloudflare";
-              propagation.delayBeforeChecks = 0;
+          certificatesResolvers = lib.mkIf cloudflare {
+            cloudflare.acme = {
+              dnsChallenge = {
+                provider = "cloudflare";
+                propagation.delayBeforeChecks = 0;
+              };
+              email = "me@krzysztofsaczuk.pl";
+              storage = "acme.json";
             };
-            email = "me@krzysztofsaczuk.pl";
-            storage = "acme.json";
           };
         };
       };
@@ -139,15 +140,12 @@
       virtualisation.vmVariant = {
         networking.firewall.allowedTCPPorts = [ 8080 ];
 
-        # Add Let's Encrypt Staging Root CAs to the system's trusted certificates.
-        security.pki.certificateFiles = [
-          "${pkgs.letsencrypt-staging-cacert}/etc/ssl/certs/ca-bundle.pem"
-        ];
-
-        services.traefik.staticConfigOptions = {
-          api.insecure = true;
-          log.level = "TRACE";
-          certificatesResolvers.cloudflare.acme.caServer = "https://acme-staging-v02.api.letsencrypt.org/directory";
+        services.traefik = {
+          cloudflare.enable = false;
+          staticConfigOptions = {
+            api.insecure = true;
+            log.level = "TRACE";
+          };
         };
       };
     };

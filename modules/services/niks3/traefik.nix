@@ -7,13 +7,8 @@
     in
     {
       binary-cache.http = {
-        routers.binary-cache = {
-          rule = "Host(`${domain}`)";
-          entryPoints = [
-            "http"
-            "https"
-          ];
-          tls.certResolver = "cloudflare";
+        routers.binary-cache = import ../traefik/_router.nix {
+          inherit config domain;
           service = "binary-cache";
         };
 

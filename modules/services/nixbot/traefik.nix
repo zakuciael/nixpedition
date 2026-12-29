@@ -1,18 +1,13 @@
 {
   services.nixbot.traefik =
-    { host, ... }:
+    { host, config, ... }:
     let
       inherit (host.constants.services.nixbot) domain port;
     in
     {
       nixbot.http = {
-        routers.nixbot = {
-          rule = "Host(`${domain}`)";
-          entryPoints = [
-            "http"
-            "https"
-          ];
-          tls.certResolver = "cloudflare";
+        routers.nixbot = import ../traefik/_router.nix {
+          inherit config domain;
           service = "nixbot";
         };
 

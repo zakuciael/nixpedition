@@ -82,6 +82,9 @@ In a shallow clone, use `nix run "git+file://$PWD?shallow=1#vm-francois" -- -p 2
 - The guest has no forwarded ports or external access by default.
   Add `--network` to allow outbound connections.
 
+VMs keep GitHub and Cloudflare integrations disabled even with `--network`.
+For Traefik routes, forward port 80 with `-p 8088:80` and use `http://<service>.localhost:8088`.
+
 The serial console logs you in as root. Run `systemctl --failed` to check the boot.
 Run `poweroff` or press Ctrl+A then X to quit QEMU.
 Each run creates a sparse 50 GiB qcow2 disk under `${XDG_CACHE_HOME:-$HOME/.cache}/nixpedition`.
