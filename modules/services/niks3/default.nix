@@ -81,7 +81,7 @@
               script = ''
                 mkdir -p "$STATE_DIRECTORY/${cfg.s3.bucket}"
                 export RCLONE_AUTH_KEY="\"$(cat "$CREDENTIALS_DIRECTORY/access"),$(cat "$CREDENTIALS_DIRECTORY/secret")\""
-                exec ${lib.getExe pkgs.rclone} serve s3 "$STATE_DIRECTORY" --addr ${cfg.s3.endpoint}
+                exec ${lib.getExe pkgs.rclone} --config /dev/null serve s3 "$STATE_DIRECTORY" --addr ${cfg.s3.endpoint}
               '';
             };
           };
