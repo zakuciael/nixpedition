@@ -1,4 +1,9 @@
 {
+  perSystem.terranix.globalProviders.ovh = {
+    version = "2.22.0";
+    hash = "sha256-GJ3CwS/zB1PEPoD3NXpshUY7NQ1nwDViGKgthpQArj8=";
+  };
+
   flake.terranixModules.ovh =
     { lib, utils, ... }:
     {

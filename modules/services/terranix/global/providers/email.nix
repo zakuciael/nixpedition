@@ -1,4 +1,8 @@
 {
+  perSystem = { config, ... }: {
+    terranix.globalProviders.email.package = config.packages.terraform-provider-email;
+  };
+
   flake.terranixModules.email-dns-provider =
     {
       config,

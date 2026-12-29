@@ -16,38 +16,41 @@
     };
 
   perSystem = { lib, ... }: {
-    terranix.terranixConfigurations.nixpedition = {
-      extraArgs = {
-        utils = rec {
-          mkCfZoneIdRefBySubdomain =
-            domain:
-            let
-              split = lib.reverseList (lib.splitString "." domain);
-            in
-            mkCfZoneIdRef "${builtins.elemAt split 1}.${builtins.elemAt split 0}";
-          mkCfZoneIdRef =
-            name:
-            "\${[for zone in data.cloudflare_zones.zones.result : zone.id if zone.name == \"${name}\"][0]}";
-          mkCfPermGroupRef =
-            name:
-            "\${[for pg in data.cloudflare_account_api_token_permission_groups_list.all.result : pg.id if pg.name == \"${name}\"][0]}";
-          mkTokenPolicy =
-            {
-              effect,
-              permission_groups,
-              resources,
-            }:
-            {
-              inherit effect;
-              permission_groups =
-                permission_groups
-                |> map (name: {
-                  id = mkCfPermGroupRef name;
-                });
+    terranix = {
+      globalProviders.cloudflare = {
+        version = "5.25.0";
+        hash = "sha256-bkovbtEFtTU8e1aWLQD5I4c91or2UJubn1lQV+26GRU=";
+      };
 
-              resources = builtins.toJSON resources;
-            };
-        };
+      terranixConfigurations.nixpedition.extraArgs.utils = rec {
+        mkCfZoneIdRefBySubdomain =
+          domain:
+          let
+            split = lib.reverseList (lib.splitString "." domain);
+          in
+          mkCfZoneIdRef "${builtins.elemAt split 1}.${builtins.elemAt split 0}";
+        mkCfZoneIdRef =
+          name:
+          "\${[for zone in data.cloudflare_zones.zones.result : zone.id if zone.name == \"${name}\"][0]}";
+        mkCfPermGroupRef =
+          name:
+          "\${[for pg in data.cloudflare_account_api_token_permission_groups_list.all.result : pg.id if pg.name == \"${name}\"][0]}";
+        mkTokenPolicy =
+          {
+            effect,
+            permission_groups,
+            resources,
+          }:
+          {
+            inherit effect;
+            permission_groups =
+              permission_groups
+              |> map (name: {
+                id = mkCfPermGroupRef name;
+              });
+
+            resources = builtins.toJSON resources;
+          };
       };
     };
   };
