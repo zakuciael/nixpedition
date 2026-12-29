@@ -41,27 +41,11 @@
       config = mkMerge [
         {
           virtualisation.vmVariant = {
-            clan.core.vars.generators = {
-              nixbot-access-tokens = {
-                prompts = lib.mkForce { };
-                script = lib.mkForce ''
-                  echo '# No private inputs in the VM' > "$out/nix.conf"
-                '';
-              };
-              nixbot-github-app-private-key = {
-                prompts = lib.mkForce { };
-                runtimeInputs = [ pkgs.openssl ];
-                script = lib.mkForce ''
-                  openssl genrsa -traditional -out "$out/private_key" 2048
-                '';
-              };
-              nixbot-github-oauth-secret = {
-                prompts = lib.mkForce { };
-                runtimeInputs = [ pkgs.openssl ];
-                script = lib.mkForce ''
-                  openssl rand -hex 20 | tr -d '\n' > "$out/secret"
-                '';
-              };
+            clan.core.vars.generators.nixbot-access-tokens = {
+              prompts = lib.mkForce { };
+              script = lib.mkForce ''
+                echo '# No private inputs in the VM' > "$out/nix.conf"
+              '';
             };
 
             networking.firewall.allowedTCPPorts = [ config.services.nixbot.port ];
@@ -95,12 +79,6 @@
               nix-eval-jobs = determinate-nix-eval-jobs;
             };
 
-            # Users in this list are allowed to trigger builds and change settings.
-            admins = [
-              "github:zakuciael"
-              "github:Wittano"
-            ];
-
             # Disable nginx since it's enabled when using `useHTTPS` option
             nginx.enable = false;
 
@@ -114,20 +92,28 @@
           };
         }
         (mkIf config.services.nixbot.github.enable {
-          services.nixbot.github = {
-            # GitHub App configuration.
-            appId = github.app_id;
-            appSecretKeyFile =
-              config.clan.core.vars.generators.nixbot-github-app-private-key.files.private_key.path;
+          services.nixbot = {
+            # Users in this list are allowed to trigger builds and change settings.
+            admins = [
+              "github:zakuciael"
+              "github:Wittano"
+            ];
 
-            # The webhook secret configured in the GitHub App settings.
-            webhookSecretFile = config.clan.core.vars.generators.nixbot-webhook-secret.files.secret.path;
-            #  OAuth credentials for the login button (from the same GitHub App).
-            oauthId = github.oauth_id;
-            oauthSecretFile = config.clan.core.vars.generators.nixbot-github-oauth-secret.files.secret.path;
+            github = {
+              # GitHub App configuration.
+              appId = github.app_id;
+              appSecretKeyFile =
+                config.clan.core.vars.generators.nixbot-github-app-private-key.files.private_key.path;
 
-            # All repositories with this topic will be built.
-            topic = "nixbot";
+              # The webhook secret configured in the GitHub App settings.
+              webhookSecretFile = config.clan.core.vars.generators.nixbot-webhook-secret.files.secret.path;
+              #  OAuth credentials for the login button (from the same GitHub App).
+              oauthId = github.oauth_id;
+              oauthSecretFile = config.clan.core.vars.generators.nixbot-github-oauth-secret.files.secret.path;
+
+              # All repositories with this topic will be built.
+              topic = "nixbot";
+            };
           };
         })
         (

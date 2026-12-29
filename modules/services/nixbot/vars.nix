@@ -10,6 +10,7 @@
       inherit (lib)
         mapAttrs
         mapAttrs'
+        mkIf
         removePrefix
         replaceStrings
         ;
@@ -36,26 +37,21 @@
 
       mkEffectsSecrets = extras: sharedEffectsSecrets // extras;
 
-      # VM keys are generated at boot. Hosts read the public key from the repository.
-      publicKey =
-        generator: file:
-        config.sops.placeholder."vars/${generator}/${file}"
-          or config.clan.core.vars.generators.${generator}.files.${file}.value;
-
-      effectRepos = {
+      githubEnabled = config.services.nixbot.github.enable;
+      effectRepos = lib.optionalAttrs githubEnabled {
         "github:zakuciael/nixpedition" = mkEffectsSecrets {
           "ci-ssh-keys" = {
             kind = "Secret";
             data = {
               privateKey = config.sops.placeholder."vars/ci-ssh-keys/private-key-json";
-              publicKey = publicKey "ci-ssh-keys" "authorized-key";
+              publicKey = config.clan.core.vars.generators.ci-ssh-keys.files.authorized-key.value;
             };
           };
           "ci-age-key" = {
             kind = "Secret";
             data = {
               privateKey = config.sops.placeholder."vars/ci-age-key/private-key";
-              publicKey = publicKey "ci-age-key" "public-key";
+              publicKey = config.clan.core.vars.generators.ci-age-key.files.public-key.value;
             };
           };
         };
@@ -140,7 +136,7 @@
           };
         };
 
-        "nixbot-webhook-secret" = {
+        "nixbot-webhook-secret" = mkIf githubEnabled {
           files."secret" = {
             secret = true;
           };
@@ -153,7 +149,7 @@
             pkgs.openssl
           ];
         };
-        "nixbot-github-oauth-secret" = {
+        "nixbot-github-oauth-secret" = mkIf githubEnabled {
           files."secret" = {
             secret = true;
           };
@@ -163,7 +159,7 @@
             persist = true;
           };
         };
-        "nixbot-github-app-private-key" = {
+        "nixbot-github-app-private-key" = mkIf githubEnabled {
           files."private_key" = {
             secret = true;
           };
