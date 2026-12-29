@@ -36,20 +36,26 @@
 
       mkEffectsSecrets = extras: sharedEffectsSecrets // extras;
 
+      # VM keys are generated at boot. Hosts read the public key from the repository.
+      publicKey =
+        generator: file:
+        config.sops.placeholder."vars/${generator}/${file}"
+          or config.clan.core.vars.generators.${generator}.files.${file}.value;
+
       effectRepos = {
         "github:zakuciael/nixpedition" = mkEffectsSecrets {
           "ci-ssh-keys" = {
             kind = "Secret";
             data = {
               privateKey = config.sops.placeholder."vars/ci-ssh-keys/private-key-json";
-              publicKey = config.clan.core.vars.generators.ci-ssh-keys.files.authorized-key.value;
+              publicKey = publicKey "ci-ssh-keys" "authorized-key";
             };
           };
           "ci-age-key" = {
             kind = "Secret";
             data = {
               privateKey = config.sops.placeholder."vars/ci-age-key/private-key";
-              publicKey = config.clan.core.vars.generators.ci-age-key.files.public-key.value;
+              publicKey = publicKey "ci-age-key" "public-key";
             };
           };
         };

@@ -37,8 +37,14 @@
           url = "http://127.0.0.1:${toString port}";
         in
         {
-          vm.secretGenerators."vars/niks3-signing-key/key" =
-            "${lib.getExe config.nix.package} key generate-secret --key-name vm-cache-1";
+          # Terraform supplies these credentials on the host. The VM uses local S3.
+          clan.core.vars.generators.niks3-s3 = {
+            runtimeInputs = [ pkgs.openssl ];
+            script = lib.mkForce ''
+              openssl rand -hex 16 | tr -d '\n' > "$out/access-key"
+              openssl rand -hex 32 | tr -d '\n' > "$out/secret-key"
+            '';
+          };
 
           networking.firewall.allowedTCPPorts = [ port ];
           environment.systemPackages = [ cfg.package ];

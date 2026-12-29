@@ -87,8 +87,10 @@ Run `poweroff` or press Ctrl+A then X to quit QEMU.
 Each run creates a sparse 50 GiB qcow2 disk under `${XDG_CACHE_HOME:-$HOME/.cache}/nixpedition`.
 The root filesystem and Nix store writes use this disk. The runner deletes it on exit.
 
-Each guest generates fresh SSH host keys, an age key and test secrets.
-sops-nix decrypts them and renders the configured templates.
+Each guest generates fresh SSH host keys and an age key.
+It runs Clan generators for deployed secrets with random test answers to prompts.
+Use `virtualisation.vmVariant.clan.core.vars.generators.<name>.script` to override a generator that needs external input.
+sops-nix installs the test secrets and renders the configured templates.
 The VM keeps the configured SSH public keys. It needs no production decryption key.
 
 ## Screenshots
