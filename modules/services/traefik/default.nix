@@ -20,7 +20,6 @@
         recursiveUpdate
         ;
 
-      dynamicFiles = traefik |> foldl (acc: val: recursiveUpdate acc val) { };
       dynamicDir = "/var/lib/traefik/dynamic";
 
       format = pkgs.formats.json { };
@@ -35,6 +34,7 @@
 
       services.traefik = {
         enable = true;
+        dynamicFiles = traefik |> foldl recursiveUpdate { };
 
         # Set the group to the currently enabled OCI Containers backend, so that the Docker/Podman integration works.
         group = config.virtualisation.oci-containers.backend;
@@ -111,7 +111,7 @@
         "${dynamicDir}/_nixos-*".r = { };
       }
       // (
-        dynamicFiles
+        cfg.dynamicFiles
         |> mapAttrs' (
           name: value: {
             name = "${dynamicDir}/_nixos-${name}.yml";

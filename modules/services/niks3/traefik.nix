@@ -15,7 +15,10 @@
       binary-cache.http = {
         routers.binary-cache = {
           rule = "Host(`${domain}`)";
-          entryPoints = [ "http" ] ++ lib.optional (tls != null) "https";
+          entryPoints = [
+            "http"
+            "https"
+          ];
           service = "binary-cache";
         }
         // lib.optionalAttrs (tls != null) { inherit tls; };

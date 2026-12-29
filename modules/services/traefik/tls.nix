@@ -1,17 +1,54 @@
 {
   services.traefik.nixos =
     { config, lib, ... }:
+    let
+      # Traefik reports missing entry points as errors. An empty list would
+      # expose an HTTPS-only router on the default HTTP entry point.
+      withoutHttps =
+        name: router:
+        let
+          entryPoints = lib.remove "https" (router.entryPoints or [ ]);
+        in
+        if !(builtins.elem "https" (router.entryPoints or [ ])) then
+          { ${name} = router; }
+        else
+          lib.optionalAttrs (entryPoints != [ ]) {
+            ${name} = router // {
+              inherit entryPoints;
+            };
+          };
+
+      filterFile =
+        _: file:
+        if file ? http.routers then
+          file
+          // {
+            http = file.http // {
+              routers = file.http.routers |> lib.concatMapAttrs withoutHttps;
+            };
+          }
+        else
+          file;
+    in
     {
-      options.services.traefik.tls = lib.mkOption {
-        type = lib.types.nullOr (lib.types.attrsOf lib.types.json);
-        default = {
-          certResolver = "cloudflare";
+      options.services.traefik = {
+        dynamicFiles = lib.mkOption {
+          internal = true;
+          type = lib.types.attrsOf lib.types.json;
+          apply = if config.services.traefik.tls == null then lib.mapAttrs filterFile else lib.id;
         };
-        description = ''
-          TLS settings for the HTTPS entry point and service routers.
-          Set certResolver to a name from staticConfigOptions.certificatesResolvers.
-          Use { } for certificates loaded from files or null for HTTP only.
-        '';
+
+        tls = lib.mkOption {
+          type = lib.types.nullOr (lib.types.attrsOf lib.types.json);
+          default = {
+            certResolver = "cloudflare";
+          };
+          description = ''
+            TLS settings for the HTTPS entry point and service routers.
+            Set certResolver to a name from staticConfigOptions.certificatesResolvers.
+            Use { } for certificates loaded from files or null for HTTP only.
+          '';
+        };
       };
 
       config = lib.mkIf ((config.services.traefik.tls.certResolver or null) == "cloudflare") {

@@ -14,7 +14,10 @@
       nixbot.http = {
         routers.nixbot = {
           rule = "Host(`${domain}`)";
-          entryPoints = [ "http" ] ++ lib.optional (tls != null) "https";
+          entryPoints = [
+            "http"
+            "https"
+          ];
           service = "nixbot";
         }
         // lib.optionalAttrs (tls != null) { inherit tls; };
