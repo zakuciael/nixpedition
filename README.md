@@ -65,45 +65,43 @@ Each machine can communicate with each other using [Tailscale](https://tailscale
 
 ## Local testing
 
-On x86_64 Linux, run either machine in a disposable QEMU VM.
+From the repository root on x86_64 Linux, run `nix run .#vm-esquie` or `nix run .#vm-francois`.
+QEMU logs you in as root on the serial console. Each VM starts with a fresh disk and disposable secrets.
+
+### Test a route on Francois
+
+Forward host port 8088 to port 80 in the guest.
 
 ```sh
-nix run .#vm-esquie
-nix run .#vm-francois -- --help
-nix run .#vm-francois -- -p 2222:2222 -p 8010:8010 -s "$PWD:repo"
+nix run .#vm-francois -- -p 8088:80
 ```
 
-In a shallow clone, use `nix run "git+file://$PWD?shallow=1#vm-francois" -- -p 2222:2222` from the repository root.
-
-- Repeat `-p` or `--publish HOST:GUEST` to forward TCP ports on `127.0.0.1`.
-  The guest firewall still applies. SSH listens on port 2222.
-- Repeat `-s` or `--share DIR:NAME` to mount a host directory at `/mnt/NAME` read-only.
-  Append `:rw` to let the guest change host files. These changes survive shutdown.
-- The guest has no forwarded ports or external access by default.
-  Add `--network` to allow outbound connections.
-
-VMs keep GitHub and Cloudflare integrations disabled even with `--network`.
-Traefik keeps the configured domains. Forward port 80 with `-p 8088:80`.
-Send the request to loopback and use the `Host` header to select a route.
+In the guest, run `systemctl --failed` to check for failed units.
+In another terminal on the host, run the command below. It should print `ok`.
+The request goes to the VM on loopback. The `Host` header selects the Traefik route.
 
 ```sh
-curl -H 'Host: ci.zakku.eu' http://127.0.0.1:8088/health
+curl -fsS -H 'Host: ci.zakku.eu' http://127.0.0.1:8088/health
 ```
 
-The serial console logs you in as root. Run `systemctl --failed` to check the boot.
-Run `poweroff` or press Ctrl+A then X to quit QEMU.
-Each run creates a sparse 50 GiB qcow2 disk under `${XDG_CACHE_HOME:-$HOME/.cache}/nixpedition`.
-The root filesystem and Nix store writes use this disk. The runner deletes it on exit.
+Run `poweroff` in the guest to exit. If the console stops responding, press Ctrl+A, then X.
+The runner deletes the guest disk on exit.
 
-Each guest generates fresh SSH host keys and an age key.
-It runs Clan generators for deployed secrets and their dependencies.
-Standalone Clan secrets are unavailable in the VM.
-sops-nix installs user secrets before account creation and service secrets afterward.
-A generator that still has prompts fails VM evaluation.
-In the service aspect, override `virtualisation.vmVariant.clan.core.vars.generators.<name>`.
-Set `prompts = lib.mkForce { };` and override `script` to write the test files under `$out`.
-Declare any files previously created by `persist = true` that the VM still needs.
-The VM keeps the configured SSH public keys. It needs no production decryption key.
+### VM options
+
+By default, the VM has no forwarded ports, host shares or outbound access.
+Offline builds can pause while Nix waits for external caches.
+
+Pass options after `--`. You can repeat `-p` and `-s`.
+
+| Option | Effect |
+| --- | --- |
+| `-p HOST:GUEST` | Forward TCP on `127.0.0.1`. The guest firewall still applies. SSH uses guest port 2222. |
+| `-s "$PWD:repo"` | Mount the current directory read-only at `/mnt/repo`. |
+| `-s "$PWD:repo:rw"` | Allow writes to the host directory. Changes survive shutdown. |
+| `--network` | Allow outbound connections. GitHub and Cloudflare integrations stay disabled. |
+
+If Nix reports a shallow clone, replace `.#vm-francois` with `"git+file://$PWD?shallow=1#vm-francois"`.
 
 ## Screenshots
 
