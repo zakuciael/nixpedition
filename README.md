@@ -92,6 +92,7 @@ The root filesystem and Nix store writes use this disk. The runner deletes it on
 
 Each guest generates fresh SSH host keys and an age key.
 It runs Clan generators for deployed secrets and their dependencies.
+Standalone Clan secrets are unavailable in the VM.
 sops-nix installs user secrets before account creation and service secrets afterward.
 A generator that still has prompts fails VM evaluation.
 In the service aspect, override `virtualisation.vmVariant.clan.core.vars.generators.<name>`.
