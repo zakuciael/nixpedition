@@ -1,32 +1,29 @@
 { inputs, ... }:
 {
-  services.terranix.nixos =
-    {
-      config,
-      lib,
-      pkgs,
-      ...
-    }:
-    let
-      inherit (import ../_types.nix { inherit lib inputs; }) localModule;
-      cfg = config.services.terranix;
-    in
-    {
-      options.services.terranix = localModule pkgs;
+  services.terranix = {
+    terranix.local = { config, pkgs, ... }: {
+      terraformWrapper.prefixText = import ../_provider-lock.nix pkgs config;
+      terraformWrapper.package = pkgs.opentofu.withPlugins (p: [
+        p.hashicorp_local
+        p.hashicorp_null
+      ]);
+    };
 
-      config = {
-        # Terranix has already built its apply script when the VM is extended.
-        # Point OpenTofu at the local providers so init works without a network.
-        virtualisation.vmVariant.systemd.services.terranix.environment.NIX_TERRAFORM_PLUGIN_DIR =
-          let
-            tofu = cfg.terraformWrapper.package.withPlugins (p: [
-              p.hashicorp_local
-              p.hashicorp_null
-            ]);
-          in
-          "${tofu}/libexec/terraform-providers";
+    nixos =
+      {
+        config,
+        lib,
+        pkgs,
+        ...
+      }:
+      let
+        inherit (import ../_types.nix { inherit lib inputs; }) localModule;
+        cfg = config.services.terranix;
+      in
+      {
+        options.services.terranix = localModule pkgs;
 
-        systemd.services.terranix = {
+        config.systemd.services.terranix = {
           after = [ "network.target" ];
           wantedBy = [ "multi-user.target" ];
 
@@ -43,5 +40,5 @@
           };
         };
       };
-    };
+  };
 }
