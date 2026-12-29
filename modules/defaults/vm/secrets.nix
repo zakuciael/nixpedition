@@ -73,8 +73,8 @@
         in
         ''
           name=${escapeShellArg name}
-          export in="$work/inputs/$name" out="$work/vars/$name" prompts="$work/prompts/$name"
-          mkdir -p "$in" "$out" "$prompts"
+          export in="$work/inputs/$name" out="$work/vars/$name"
+          mkdir -p "$in" "$out"
           ${
             gen.dependencies
             |> lib.concatMapStringsSep "\n" (dep: ''ln -s "$work/vars/"${escapeShellArg dep} "$in/"'')
