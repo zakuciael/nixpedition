@@ -3,7 +3,7 @@
   domain,
   service,
 }:
-if config.services.traefik.cloudflare.enable then
+if config.services.traefik.tls != null then
   {
     inherit service;
     rule = "Host(`${domain}`)";
@@ -11,7 +11,7 @@ if config.services.traefik.cloudflare.enable then
       "http"
       "https"
     ];
-    tls.certResolver = "cloudflare";
+    inherit (config.services.traefik) tls;
   }
 else
   {

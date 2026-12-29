@@ -25,12 +25,12 @@
 
       format = pkgs.formats.json { };
       cfg = config.services.traefik;
-      cloudflare = cfg.cloudflare.enable;
+      httpsEnabled = cfg.tls != null;
     in
     {
       networking.firewall = {
-        allowedTCPPorts = [ 80 ] ++ lib.optional cloudflare 443;
-        allowedUDPPorts = lib.optional cloudflare 443;
+        allowedTCPPorts = [ 80 ] ++ lib.optional httpsEnabled 443;
+        allowedUDPPorts = lib.optional httpsEnabled 443;
       };
 
       services.traefik = {
@@ -44,17 +44,17 @@
             http = {
               address = ":80";
               asDefault = true;
-              http = lib.mkIf cloudflare {
+              http = lib.mkIf httpsEnabled {
                 redirections.entrypoint = {
                   to = "https";
                   scheme = "https";
                 };
               };
             };
-            https = lib.mkIf cloudflare {
+            https = lib.mkIf httpsEnabled {
               address = ":443";
               asDefault = true;
-              http.tls.certResolver = "cloudflare";
+              http = { inherit (cfg) tls; };
               http3 = { };
             };
           };
@@ -93,17 +93,6 @@
             format = "common";
           };
           accessLog.format = "common";
-
-          certificatesResolvers = lib.mkIf cloudflare {
-            cloudflare.acme = {
-              dnsChallenge = {
-                provider = "cloudflare";
-                propagation.delayBeforeChecks = 0;
-              };
-              email = "me@krzysztofsaczuk.pl";
-              storage = "acme.json";
-            };
-          };
         };
       };
 
@@ -141,7 +130,7 @@
         networking.firewall.allowedTCPPorts = [ 8080 ];
 
         services.traefik = {
-          cloudflare.enable = false;
+          tls = lib.mkForce null;
           staticConfigOptions = {
             api.insecure = true;
             log.level = "TRACE";
