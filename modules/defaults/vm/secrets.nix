@@ -30,11 +30,23 @@
             );
           withDependencies =
             name: (generators.${name}.dependencies |> lib.concatMap withDependencies) ++ [ name ];
-          required =
-            selected
+          executionOrder =
+            generators:
+            generators
             |> builtins.attrNames
             |> lib.concatMap withDependencies
             |> lib.unique;
+          required = executionOrder selected;
+
+          # Only user secrets and their dependencies can run before account creation.
+          # Service generators such as ssh-keygen need a working user database.
+          early =
+            selected
+            |> lib.filterAttrs (
+              _: gen:
+              gen.files |> builtins.attrValues |> builtins.any (file: file.deploy && file.neededFor == "users")
+            )
+            |> executionOrder;
 
           # Clan registers only secrets already present in the repository. Include
           # new VM outputs and matching public keys for runtime templates as well.
@@ -81,39 +93,47 @@
               ${pkgs.runtimeShell} ${gen.finalScript}
             '';
 
-          generateSecrets = pkgs.writeShellApplication {
-            name = "generate-vm-secrets";
-            runtimeInputs = with pkgs; [
-              age
-              coreutils
-              openssl
-              sops
-            ];
-            text = ''
-              umask 077
-              [[ ! -d ${fixtures} ]] || exit 0
-              work=$(mktemp -d /run/vm-vars.XXXXXXXX)
-              trap 'rm -rf "$work"' EXIT
-              random_value() { openssl rand -hex 24 | tr -d '\n'; }
+          phaseFor = name: if config.sops.secrets.${name}.neededForUsers then "users" else "services";
+          filesFor = phase: secrets |> builtins.attrNames |> lib.filter (name: phaseFor name == phase);
 
-              ${required |> lib.concatMapStringsSep "\n" runGenerator}
+          generateSecrets =
+            phase: names:
+            pkgs.writeShellApplication {
+              name = "generate-vm-${phase}-secrets";
+              runtimeInputs = with pkgs; [
+                age
+                coreutils
+                openssl
+                sops
+              ];
+              text = ''
+                umask 077
+                [[ ! -d ${fixtures}/${phase} ]] || exit 0
+                work=/run/vm-vars
+                mkdir -p ${fixtures} "$work/encrypted"
+                trap 'rm -rf "$work"' EXIT
+                random_value() { openssl rand -hex 24 | tr -d '\n'; }
 
-              mkdir -p "$work/encrypted"
-              recipient=$(age-keygen -y ${key})
-              for name in ${secrets |> builtins.attrNames |> lib.escapeShellArgs}; do
-                file="$work/encrypted/$name"
-                mkdir -p "$(dirname "$file")"
-                # Standalone Clan secrets have no generator.
-                if [[ $name == vars/* ]]; then
-                  cat "$work/$name"
-                else
-                  random_value
-                fi | sops encrypt --age "$recipient" --filename-override secret \
-                  --input-type binary --output-type binary > "$file"
-              done
-              mv "$work/encrypted" ${fixtures}
-            '';
-          };
+                ${names |> lib.concatMapStringsSep "\n" runGenerator}
+
+                recipient=$(age-keygen -y ${key})
+                files=(${filesFor phase |> lib.escapeShellArgs})
+                for name in "''${files[@]}"; do
+                  file="$work/encrypted/$name"
+                  mkdir -p "$(dirname "$file")"
+                  # Standalone Clan secrets have no generator.
+                  if [[ $name == vars/* ]]; then
+                    cat "$work/$name"
+                  else
+                    random_value
+                  fi | sops encrypt --age "$recipient" --filename-override secret \
+                    --input-type binary --output-type binary > "$file"
+                done
+                mv "$work/encrypted" ${fixtures}/${phase}
+                # A service may depend on the exact value generated for a user.
+                ${lib.optionalString (phase == "users" && filesFor "services" != [ ]) "trap - EXIT"}
+              '';
+            };
         in
         {
           # Keep Clan's file permissions and templates. Only the guest has the
@@ -130,13 +150,18 @@
                 name: attrs:
                 attrs
                 // {
-                  sopsFile = lib.mkForce "${fixtures}/${name}";
+                  sopsFile = lib.mkForce "${fixtures}/${phaseFor name}/${name}";
                 }
               );
           };
-          system.activationScripts.setupSecrets.text = lib.mkBefore ''
-            ${lib.getExe generateSecrets}
-          '';
+          system.activationScripts = {
+            setupSecretsForUsers = lib.mkIf (filesFor "users" != [ ]) {
+              text = lib.mkBefore (lib.getExe (generateSecrets "users" early));
+            };
+            setupSecrets = lib.mkIf (filesFor "services" != [ ]) {
+              text = lib.mkBefore (lib.getExe (generateSecrets "services" (lib.subtractLists early required)));
+            };
+          };
         };
     };
 }
