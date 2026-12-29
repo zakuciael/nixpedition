@@ -68,22 +68,6 @@ Each machine can communicate with each other using [Tailscale](https://tailscale
 From the repository root on x86_64 Linux, run `nix run .#vm-esquie` or `nix run .#vm-francois`.
 QEMU logs you in as root on the serial console. Each VM starts with a fresh disk and disposable secrets.
 
-### Test a route on Francois
-
-Forward host port 8088 to port 80 in the guest.
-
-```sh
-nix run .#vm-francois -- -p 8088:80
-```
-
-In the guest, run `systemctl --failed` to check for failed units.
-In another terminal on the host, run the command below. It should print `ok`.
-The request goes to the VM on loopback. The `Host` header selects the Traefik route.
-
-```sh
-curl -fsS -H 'Host: ci.zakku.eu' http://127.0.0.1:8088/health
-```
-
 Run `poweroff` in the guest to exit. If the console stops responding, press Ctrl+A, then X.
 The runner deletes the guest disk on exit.
 
