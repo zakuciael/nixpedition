@@ -41,9 +41,28 @@
       config = mkMerge [
         {
           virtualisation.vmVariant = {
-            clan.core.vars.generators.nixbot-access-tokens.script = lib.mkForce ''
-              echo '# No private inputs in the VM' > "$out/nix.conf"
-            '';
+            clan.core.vars.generators = {
+              nixbot-access-tokens = {
+                prompts = lib.mkForce { };
+                script = lib.mkForce ''
+                  echo '# No private inputs in the VM' > "$out/nix.conf"
+                '';
+              };
+              nixbot-github-app-private-key = {
+                prompts = lib.mkForce { };
+                runtimeInputs = [ pkgs.openssl ];
+                script = lib.mkForce ''
+                  openssl genrsa -traditional -out "$out/private_key" 2048
+                '';
+              };
+              nixbot-github-oauth-secret = {
+                prompts = lib.mkForce { };
+                runtimeInputs = [ pkgs.openssl ];
+                script = lib.mkForce ''
+                  openssl rand -hex 20 | tr -d '\n' > "$out/secret"
+                '';
+              };
+            };
 
             networking.firewall.allowedTCPPorts = [ config.services.nixbot.port ];
             services.nixbot = {

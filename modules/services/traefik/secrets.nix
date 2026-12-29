@@ -1,6 +1,11 @@
 {
   services.traefik.nixos =
-    { config, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     {
       clan.core.vars.generators = {
         "traefik-cf-token" = {
@@ -11,6 +16,14 @@
             persist = true;
           };
         };
+      };
+
+      virtualisation.vmVariant.clan.core.vars.generators.traefik-cf-token = {
+        prompts = lib.mkForce { };
+        runtimeInputs = [ pkgs.openssl ];
+        script = lib.mkForce ''
+          openssl rand -hex 20 | tr -d '\n' > "$out/token"
+        '';
       };
 
       sops.templates."traefik/envs".content = ''

@@ -70,7 +70,15 @@
                 }
               )
             );
-          secrets = generated // (hostSecrets |> lib.mapAttrs (_: _: { }));
+          # Clearing a persisted prompt can remove its implicit output in the VM.
+          # Keep the host's SOPS settings only for files the guest still installs.
+          secrets =
+            generated
+            // (
+              hostSecrets
+              |> lib.filterAttrs (name: _: !lib.hasPrefix "vars/" name || builtins.hasAttr name generated)
+              |> lib.mapAttrs (_: _: { })
+            );
 
           runGenerator =
             name:
@@ -84,11 +92,6 @@
               ${
                 gen.dependencies
                 |> lib.concatMapStringsSep "\n" (dep: ''ln -s "$work/vars/"${escapeShellArg dep} "$in/"'')
-              }
-              ${
-                gen.prompts
-                |> builtins.attrNames
-                |> lib.concatMapStringsSep "\n" (prompt: ''random_value > "$prompts/"${escapeShellArg prompt}'')
               }
               ${pkgs.runtimeShell} ${gen.finalScript}
             '';
@@ -112,7 +115,6 @@
                 work=/run/vm-vars
                 mkdir -p ${fixtures} "$work/encrypted"
                 trap 'rm -rf "$work"' EXIT
-                random_value() { openssl rand -hex 24 | tr -d '\n'; }
 
                 ${names |> lib.concatMapStringsSep "\n" runGenerator}
 
@@ -125,7 +127,7 @@
                   if [[ $name == vars/* ]]; then
                     cat "$work/$name"
                   else
-                    random_value
+                    openssl rand -hex 24 | tr -d '\n'
                   fi | sops encrypt --age "$recipient" --filename-override secret \
                     --input-type binary --output-type binary > "$file"
                 done
@@ -136,6 +138,17 @@
             };
         in
         {
+          assertions =
+            required
+            |> map (name: {
+              assertion = generators.${name}.prompts == { };
+              message = ''
+                Clan generator '${name}' requires interactive input. Override
+                virtualisation.vmVariant.clan.core.vars.generators.${name} with
+                prompts = lib.mkForce { }; and a script that writes the VM outputs.
+              '';
+            });
+
           # Keep Clan's file permissions and templates. Only the guest has the
           # throwaway age key and encrypted inputs, so build-time validation is off.
           sops = {

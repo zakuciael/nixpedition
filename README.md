@@ -88,9 +88,12 @@ Each run creates a sparse 50 GiB qcow2 disk under `${XDG_CACHE_HOME:-$HOME/.cach
 The root filesystem and Nix store writes use this disk. The runner deletes it on exit.
 
 Each guest generates fresh SSH host keys and an age key.
-It runs Clan generators for deployed secrets with random test answers to prompts.
-Use `virtualisation.vmVariant.clan.core.vars.generators.<name>.script` to override a generator that needs external input.
-sops-nix installs the test secrets and renders the configured templates.
+It runs Clan generators for deployed secrets and their dependencies.
+sops-nix installs user secrets before account creation and service secrets afterward.
+A generator that still has prompts fails VM evaluation.
+In the service aspect, override `virtualisation.vmVariant.clan.core.vars.generators.<name>`.
+Set `prompts = lib.mkForce { };` and override `script` to write the test files under `$out`.
+Declare any files previously created by `persist = true` that the VM still needs.
 The VM keeps the configured SSH public keys. It needs no production decryption key.
 
 ## Screenshots
