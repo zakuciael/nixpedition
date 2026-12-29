@@ -12,7 +12,6 @@
             "http"
             "https"
           ];
-          tls.certResolver = "cloudflare";
           service = "nixbot";
         };
 

@@ -10,6 +10,7 @@
       inherit (lib)
         mapAttrs
         mapAttrs'
+        mkIf
         removePrefix
         replaceStrings
         ;
@@ -36,7 +37,8 @@
 
       mkEffectsSecrets = extras: sharedEffectsSecrets // extras;
 
-      effectRepos = {
+      githubEnabled = config.services.nixbot.github.enable;
+      effectRepos = lib.optionalAttrs githubEnabled {
         "github:zakuciael/nixpedition" = mkEffectsSecrets {
           "ci-ssh-keys" = {
             kind = "Secret";
@@ -134,7 +136,7 @@
           };
         };
 
-        "nixbot-webhook-secret" = {
+        "nixbot-webhook-secret" = mkIf githubEnabled {
           files."secret" = {
             secret = true;
           };
@@ -147,7 +149,7 @@
             pkgs.openssl
           ];
         };
-        "nixbot-github-oauth-secret" = {
+        "nixbot-github-oauth-secret" = mkIf githubEnabled {
           files."secret" = {
             secret = true;
           };
@@ -157,7 +159,7 @@
             persist = true;
           };
         };
-        "nixbot-github-app-private-key" = {
+        "nixbot-github-app-private-key" = mkIf githubEnabled {
           files."private_key" = {
             secret = true;
           };

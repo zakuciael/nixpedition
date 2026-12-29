@@ -1,4 +1,8 @@
 {
+  perSystem = { config, ... }: {
+    terranix.globalProviders.email.package = config.packages.terraform-provider-email;
+  };
+
   flake.terranixModules.email-dns-provider =
     {
       config,
@@ -506,11 +510,6 @@
       };
 
       config = {
-        terraform.required_providers.email = {
-          source = "zakuciael/email";
-          version = "0.1.0";
-        };
-
         provider."email" = {
           cloudflare_api_token = config.provider."cloudflare".api_token;
           ovh_endpoint = config.provider."ovh".endpoint;
@@ -537,35 +536,6 @@
           )
           |> concatLists
           |> foldl' (acc: val: recursiveUpdate acc val) { };
-      };
-    };
-
-  perSystem =
-    {
-      pkgs,
-      config,
-      lib,
-      ...
-    }:
-    let
-      provider = config.packages.terraform-provider-email;
-      tofuRc = pkgs.writeText "tofu.rc" ''
-        provider_installation {
-          filesystem_mirror {
-            path    = "${provider}/libexec/terraform-providers"
-            include = ["zakuciael/email"]
-          }
-          direct {
-            exclude = ["zakuciael/email"]
-          }
-        }
-      '';
-    in
-    {
-      terranix.terranixConfigurations.nixpedition = {
-        terraformWrapper.prefixText = lib.mkBefore ''
-          export TF_CLI_CONFIG_FILE="${tofuRc}"
-        '';
       };
     };
 }

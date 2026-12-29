@@ -20,6 +20,7 @@
 <p align="center">
   <a href="#directory-structure">Directory structure</a> •
   <a href="#machines">Machines</a> •
+  <a href="#local-testing">Local testing</a> •
   <a href="#screenshots">Screenshots</a> •
   <a href="#credits--attributions">Credits & Attributions</a> •
   <a href="#license">License</a>
@@ -61,6 +62,30 @@ Here is a list of all my machines running NixOS:
 - [**Francois**](/modules/hosts/francois) - VPS for publicly available services.
 
 Each machine can communicate with each other using [Tailscale](https://tailscale.com/).
+
+## Local testing
+
+From the repository root on x86_64 Linux, run `nix run .#vm-esquie` or `nix run .#vm-francois`.
+QEMU logs you in as root on the serial console. Each VM starts with a fresh disk and disposable secrets.
+
+Run `poweroff` in the guest to exit. If the console stops responding, press Ctrl+A, then X.
+The runner deletes the guest disk on exit.
+
+### VM options
+
+By default, the VM has no forwarded ports, host shares or outbound access.
+Offline builds skip external Nix caches. Their inputs must be available in the guest.
+
+Pass options after `--`. You can repeat `-p` and `-s`.
+
+| Option | Effect |
+| --- | --- |
+| `-p HOST:GUEST` | Forward TCP on `127.0.0.1`. The guest firewall still applies. SSH uses guest port 2222. |
+| `-s "$PWD:repo"` | Mount the current directory read-only at `/mnt/repo`. |
+| `-s "$PWD:repo:rw"` | Allow writes to the host directory. Changes survive shutdown. |
+| `--network` | Allow outbound connections and use external Nix caches. GitHub and Cloudflare integrations stay disabled. |
+
+If Nix reports a shallow clone, replace `.#vm-francois` with `"git+file://$PWD?shallow=1#vm-francois"`.
 
 ## Screenshots
 

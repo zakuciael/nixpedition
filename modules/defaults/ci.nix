@@ -25,13 +25,16 @@
           };
 
           runtimeInputs = [
+            pkgs.gnused
             pkgs.openssh
           ];
 
           script = ''
             ssh-keygen -q -t ed25519 -N "" -C "" -f $out/private-key
-            mv $out/private-key.pub $out/authorized-key
-            cat $out/private-key | sed 's/$/\\\n/g' | tr -d '\n' > $out/private-key-json
+            # SOPS substitutes these values directly into NixBot's JSON template.
+            tr -d '\n' < "$out/private-key.pub" > "$out/authorized-key"
+            rm "$out/private-key.pub"
+            sed 's/$/\\n/' "$out/private-key" | tr -d '\n' > "$out/private-key-json"
           '';
         };
         "ci-age-key" = {
@@ -47,8 +50,9 @@
           ];
 
           script = ''
-            age-keygen -o $out/private-key
-            age-keygen -y $out/private-key > $out/public-key
+            # Only the identity line belongs in the JSON string.
+            age-keygen | tail -n 1 | tr -d '\n' > "$out/private-key"
+            age-keygen -y "$out/private-key" | tr -d '\n' > "$out/public-key"
           '';
         };
       };

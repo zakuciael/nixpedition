@@ -13,6 +13,7 @@
       host,
       config,
       lib,
+      pkgs,
       ...
     }:
     let
@@ -29,10 +30,62 @@
       # Keep the binary cache up through activation; restart after deploy.
       clan.core.deployment.deferRestart = [ "niks3" ];
 
-      virtualisation.vmVariant = {
-        networking.firewall.allowedTCPPorts = [ port ];
-        services.niks3.httpAddr = "0.0.0.0:${toString port}";
-      };
+      virtualisation.vmVariant =
+        { config, ... }:
+        let
+          cfg = config.services.niks3;
+          url = "http://127.0.0.1:${toString port}";
+        in
+        {
+          # Terraform supplies these credentials on the host. The VM uses local S3.
+          clan.core.vars.generators.niks3-s3 = {
+            runtimeInputs = [ pkgs.openssl ];
+            script = lib.mkForce ''
+              openssl rand -hex 16 | tr -d '\n' > "$out/access-key"
+              openssl rand -hex 32 | tr -d '\n' > "$out/secret-key"
+            '';
+          };
+
+          networking.firewall.allowedTCPPorts = [ port ];
+          environment.systemPackages = [ cfg.package ];
+          services.niks3 = {
+            httpAddr = "0.0.0.0:${toString port}";
+            serverUrl = lib.mkForce url;
+            cacheUrl = lib.mkForce url;
+            readProxy.enable = lib.mkForce true;
+            oidc.providers = lib.mkForce { };
+            abortIncompleteUploadsDays = 0;
+            s3 = {
+              endpoint = lib.mkForce "127.0.0.1:9000";
+              bucket = lib.mkForce "vm-cache";
+              region = lib.mkForce "us-east-1";
+              useSSL = lib.mkForce false;
+            };
+          };
+
+          # Serve the guest's own cache directory using the same SOPS credentials as niks3.
+          systemd.services = {
+            niks3 = {
+              requires = [ "vm-s3.service" ];
+              after = [ "vm-s3.service" ];
+            };
+            vm-s3 = {
+              serviceConfig = {
+                DynamicUser = true;
+                StateDirectory = "vm-s3";
+                LoadCredential = [
+                  "access:${cfg.s3.accessKeyFile}"
+                  "secret:${cfg.s3.secretKeyFile}"
+                ];
+              };
+              script = ''
+                mkdir -p "$STATE_DIRECTORY/${cfg.s3.bucket}"
+                export RCLONE_AUTH_KEY="\"$(cat "$CREDENTIALS_DIRECTORY/access"),$(cat "$CREDENTIALS_DIRECTORY/secret")\""
+                exec ${lib.getExe pkgs.rclone} --config /dev/null serve s3 "$STATE_DIRECTORY" --addr ${cfg.s3.endpoint}
+              '';
+            };
+          };
+        };
 
       services.niks3 = {
         enable = true;

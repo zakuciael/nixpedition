@@ -13,7 +13,6 @@
             "http"
             "https"
           ];
-          tls.certResolver = "cloudflare";
           service = "binary-cache";
         };
 

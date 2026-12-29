@@ -1,34 +1,44 @@
 { inputs, ... }:
 {
-  services.terranix.nixos =
-    {
-      config,
-      lib,
-      pkgs,
-      ...
-    }:
-    let
-      inherit (import ../_types.nix { inherit lib inputs; }) localModule;
-      cfg = config.services.terranix;
-    in
-    {
-      options.services.terranix = localModule pkgs;
+  services.terranix = {
+    terranix.local = { config, pkgs, ... }: {
+      terraformWrapper.prefixText = import ../_provider-lock.nix pkgs config;
+      terraformWrapper.package = pkgs.opentofu.withPlugins (p: [
+        p.hashicorp_local
+        p.hashicorp_null
+      ]);
+    };
 
-      config.systemd.services.terranix = {
-        after = [ "network.target" ];
-        wantedBy = [ "multi-user.target" ];
+    nixos =
+      {
+        config,
+        lib,
+        pkgs,
+        ...
+      }:
+      let
+        inherit (import ../_types.nix { inherit lib inputs; }) localModule;
+        cfg = config.services.terranix;
+      in
+      {
+        options.services.terranix = localModule pkgs;
 
-        environment = {
-          TF_LOG = "debug";
-          TF_INPUT = "false"; # Disable user input
-        };
+        config.systemd.services.terranix = {
+          after = [ "network.target" ];
+          wantedBy = [ "multi-user.target" ];
 
-        restartTriggers = [ "${cfg.workdir}/config.tf.json" ];
+          environment = {
+            TF_LOG = "debug";
+            TF_INPUT = "false"; # Disable user input
+          };
 
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = "${lib.getExe cfg.result.scripts.apply}";
+          restartTriggers = [ "${cfg.workdir}/config.tf.json" ];
+
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${lib.getExe cfg.result.scripts.apply}";
+          };
         };
       };
-    };
+  };
 }

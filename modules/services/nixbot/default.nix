@@ -40,6 +40,21 @@
 
       config = mkMerge [
         {
+          virtualisation.vmVariant = {
+            clan.core.vars.generators.nixbot-access-tokens = {
+              prompts = lib.mkForce { };
+              script = lib.mkForce ''
+                echo '# No private inputs in the VM' > "$out/nix.conf"
+              '';
+            };
+
+            networking.firewall.allowedTCPPorts = [ config.services.nixbot.port ];
+            services.nixbot = {
+              useHTTPS = lib.mkForce false;
+              github.enable = lib.mkForce false;
+            };
+          };
+
           # Keep Nixbot service through activation; restart after deploy.
           clan.core.deployment.deferRestart = [ "nixbot" ];
 
@@ -63,12 +78,6 @@
               nix-eval-jobs = determinate-nix-eval-jobs;
             };
 
-            # Users in this list are allowed to trigger builds and change settings.
-            admins = [
-              "github:zakuciael"
-              "github:Wittano"
-            ];
-
             # Disable nginx since it's enabled when using `useHTTPS` option
             nginx.enable = false;
 
@@ -78,9 +87,18 @@
             evalWorkerCount = eval.worker_count;
             evalMaxMemorySize = eval.memory_limit;
 
-            github = {
-              enable = true;
+            github.enable = true;
+          };
+        }
+        (mkIf config.services.nixbot.github.enable {
+          services.nixbot = {
+            # Users in this list are allowed to trigger builds and change settings.
+            admins = [
+              "github:zakuciael"
+              "github:Wittano"
+            ];
 
+            github = {
               # GitHub App configuration.
               appId = github.app_id;
               appSecretKeyFile =
@@ -96,7 +114,7 @@
               topic = "nixbot";
             };
           };
-        }
+        })
         (
           let
             niks3Cfg = config.services.niks3;

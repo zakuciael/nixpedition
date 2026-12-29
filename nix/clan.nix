@@ -5,7 +5,12 @@
   ...
 }:
 let
-  inherit (lib) mkOption types;
+  inherit (lib)
+    mapAttrs
+    mkForce
+    mkOption
+    types
+    ;
   inherit (flake-parts-lib) mkPerSystemOption;
 in
 {
@@ -31,9 +36,10 @@ in
   config = {
     flake-file.inputs = {
       clan-core = {
-        url = "github:zakuciael/clan-core";
+        # Nixpkgs 26.11 removed nix_2_31. Keep Clan's own input until its CLI
+        # builds with the same Nixpkgs as the 26.11 hosts.
+        url = "https://git.clan.lol/clan/clan-core/archive/26.05.tar.gz";
         inputs = {
-          nixpkgs.follows = "nixpkgs";
           flake-parts.follows = "flake-parts";
           systems.follows = "systems";
           sops-nix.follows = "sops-nix";
@@ -46,10 +52,30 @@ in
       };
     };
 
-    flake.clan = {
-      meta.name = "nixpedition";
-      meta.domain = "nixpedition";
-    };
+    flake.clan =
+      { config, ... }:
+      {
+        meta = {
+          name = "nixpedition";
+          domain = "nixpedition";
+        };
+
+        # Clan forces nixpkgs.pkgs for generators, which conflicts with per-host
+        # nixpkgs.config. Set only the platform until Clan stops overriding pkgs.
+        clanInternals.machines =
+          config.clanInternals.systems
+          |> mapAttrs (
+            system: _:
+            config.nixosConfigurations
+            |> mapAttrs (
+              _: machine:
+              machine.extendModules {
+                modules = [ { nixpkgs.hostPlatform = mkForce system; } ];
+              }
+            )
+          )
+          |> mkForce;
+      };
 
     perSystem =
       {
