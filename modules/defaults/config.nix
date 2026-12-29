@@ -38,7 +38,7 @@ in
           ...
         }:
         {
-          system.stateVersion = "26.05";
+          system.stateVersion = "26.11";
           home-manager = {
             useGlobalPkgs = true;
             useUserPackages = true;
@@ -71,17 +71,22 @@ in
 
           environment = {
             enableAllTerminfo = true;
-            systemPackages = with pkgs; [
-              curl
-              git
-              neovim
-              pciutils
+            systemPackages = lib.mkBefore [
+              # Prefer the full Git tools over Clan’s gitMinimal.
+              (lib.hiPrio pkgs.git)
+              pkgs.neovim
+              pkgs.pciutils
+
+              # buildEnv takes the first priority for each output. Keep this
+              # before enableAllTerminfo while both rxvt variants ship the same files.
+              (lib.hiPrio pkgs.rxvt-unicode-unwrapped.terminfo)
             ];
           };
 
           nix = {
             settings = {
               auto-optimise-store = true;
+              experimental-features = [ "pipe-operators" ];
               trusted-users = [ "@wheel" ];
 
               download-buffer-size = 268435456; # 256 MiB
@@ -101,9 +106,6 @@ in
               randomizedDelaySec = "1h";
               options = "--delete-older-than 7d";
             };
-            extraOptions = ''
-              experimental-features = nix-command flakes pipe-operators
-            '';
           };
 
           time.timeZone = "Europe/Warsaw";
@@ -130,7 +132,7 @@ in
         {
           home = {
             shellAliases."vim" = "${getExe pkgs.neovim}";
-            stateVersion = "26.05";
+            stateVersion = "26.11";
           };
         };
     };

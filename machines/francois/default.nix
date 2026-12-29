@@ -25,7 +25,10 @@
       <virtualisation/podman>
     ];
 
-    nixos = {
+    nixos = { pkgs, ... }: {
+      # Keep the existing data directory until the cluster is migrated to PostgreSQL 18.
+      services.postgresql.package = pkgs.postgresql_17;
+
       clan.core = {
         sops.defaultGroups = [ "francois" ];
         networking.targetHost = "root@51.83.129.177:2222";
