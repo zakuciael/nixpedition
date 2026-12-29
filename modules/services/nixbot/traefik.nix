@@ -13,7 +13,7 @@
     {
       nixbot.http = {
         routers.nixbot = {
-          rule = if tls == null then "Host(`nixbot.localhost`)" else "Host(`${domain}`)";
+          rule = "Host(`${domain}`)";
           entryPoints = [ "http" ] ++ lib.optional (tls != null) "https";
           service = "nixbot";
         }

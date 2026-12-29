@@ -14,7 +14,7 @@
     {
       binary-cache.http = {
         routers.binary-cache = {
-          rule = if tls == null then "Host(`binary-cache.localhost`)" else "Host(`${domain}`)";
+          rule = "Host(`${domain}`)";
           entryPoints = [ "http" ] ++ lib.optional (tls != null) "https";
           service = "binary-cache";
         }

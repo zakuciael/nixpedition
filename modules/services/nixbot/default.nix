@@ -50,7 +50,6 @@
 
             networking.firewall.allowedTCPPorts = [ config.services.nixbot.port ];
             services.nixbot = {
-              domain = lib.mkForce "localhost";
               useHTTPS = lib.mkForce false;
               github.enable = lib.mkForce false;
             };
