@@ -34,9 +34,8 @@
     in
     {
       options.services.traefik = {
+        # Extend the base option after all service declarations have merged.
         dynamicFiles = lib.mkOption {
-          internal = true;
-          type = lib.types.attrsOf lib.types.json;
           apply = if tls == null then lib.mapAttrs filterFile else lib.id;
         };
 

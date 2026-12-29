@@ -26,94 +26,102 @@
       cfg = config.services.traefik;
     in
     {
-      networking.firewall.allowedTCPPorts = [ 80 ];
-
-      services.traefik = {
-        enable = true;
-        dynamicFiles = traefik |> foldl recursiveUpdate { };
-
-        # Set the group to the currently enabled OCI Containers backend, so that the Docker/Podman integration works.
-        group = config.virtualisation.oci-containers.backend;
-
-        staticConfigOptions = {
-          entryPoints.http = {
-            address = ":80";
-            asDefault = true;
-          };
-
-          # Enable docker provider only if a OCI Container backend is enabled and it exposes an API socket.
-          providers = {
-            file = {
-              directory = dynamicDir;
-              watch = true;
-            };
-          }
-          // (optionalAttrs
-            (
-              (
-                config.virtualisation.oci-containers.backend == "podman"
-                && config.virtualisation.podman.dockerSocket.enable
-              )
-              || config.virtualisation.oci-containers.backend == "docker"
-            )
-            {
-              docker = {
-                endpoint = "unix:///var/run/docker.sock";
-                watch = true;
-                exposedByDefault = false;
-              };
-            }
-          );
-
-          global = {
-            checkNewVersion = false;
-            sendAnonymousUsage = false;
-          };
-
-          log = {
-            level = mkDefault "INFO";
-            format = "common";
-          };
-          accessLog.format = "common";
-        };
+      options.services.traefik.dynamicFiles = lib.mkOption {
+        internal = true;
+        type = lib.types.attrsOf lib.types.json;
+        description = "Merged Traefik service declarations keyed by dynamic configuration file name.";
       };
 
-      systemd.tmpfiles.settings."traefik" = {
-        "${cfg.dataDir}".d = {
-          inherit (cfg) group;
-          user = "traefik";
-          mode = "0700";
-        };
+      config = {
+        networking.firewall.allowedTCPPorts = [ 80 ];
 
-        "${dynamicDir}".d = {
-          inherit (cfg) group;
-          user = "traefik";
-          mode = "0700";
-        };
-        "${dynamicDir}/_nixos-*".r = { };
-      }
-      // (
-        cfg.dynamicFiles
-        |> mapAttrs' (
-          name: value: {
-            name = "${dynamicDir}/_nixos-${name}.yml";
-            value = {
-              "L+" = {
-                mode = "0444";
-                argument = toString (format.generate name value);
-              };
+        services.traefik = {
+          enable = true;
+          dynamicFiles = traefik |> foldl recursiveUpdate { };
+
+          # Set the group to the currently enabled OCI Containers backend, so that the Docker/Podman integration works.
+          group = config.virtualisation.oci-containers.backend;
+
+          staticConfigOptions = {
+            entryPoints.http = {
+              address = ":80";
+              asDefault = true;
             };
-          }
-        )
-      );
 
-      # Custom traefik config when running inside a VM
-      virtualisation.vmVariant = {
-        networking.firewall.allowedTCPPorts = [ 8080 ];
+            # Enable docker provider only if a OCI Container backend is enabled and it exposes an API socket.
+            providers = {
+              file = {
+                directory = dynamicDir;
+                watch = true;
+              };
+            }
+            // (optionalAttrs
+              (
+                (
+                  config.virtualisation.oci-containers.backend == "podman"
+                  && config.virtualisation.podman.dockerSocket.enable
+                )
+                || config.virtualisation.oci-containers.backend == "docker"
+              )
+              {
+                docker = {
+                  endpoint = "unix:///var/run/docker.sock";
+                  watch = true;
+                  exposedByDefault = false;
+                };
+              }
+            );
 
-        services.traefik.staticConfigOptions = {
-          api.insecure = true;
-          log.level = "TRACE";
+            global = {
+              checkNewVersion = false;
+              sendAnonymousUsage = false;
+            };
+
+            log = {
+              level = mkDefault "INFO";
+              format = "common";
+            };
+            accessLog.format = "common";
+          };
+        };
+
+        systemd.tmpfiles.settings."traefik" = {
+          "${cfg.dataDir}".d = {
+            inherit (cfg) group;
+            user = "traefik";
+            mode = "0700";
+          };
+
+          "${dynamicDir}".d = {
+            inherit (cfg) group;
+            user = "traefik";
+            mode = "0700";
+          };
+          "${dynamicDir}/_nixos-*".r = { };
+        }
+        // (
+          cfg.dynamicFiles
+          |> mapAttrs' (
+            name: value: {
+              name = "${dynamicDir}/_nixos-${name}.yml";
+              value = {
+                "L+" = {
+                  mode = "0444";
+                  argument = toString (format.generate name value);
+                };
+              };
+            }
+          )
+        );
+
+        # Custom traefik config when running inside a VM
+        virtualisation.vmVariant = {
+          networking.firewall.allowedTCPPorts = [ 8080 ];
+
+          services.traefik.staticConfigOptions = {
+            api.insecure = true;
+            log.level = "TRACE";
+          };
         };
       };
     };
