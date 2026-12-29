@@ -77,8 +77,10 @@ in
               pkgs.neovim
               pkgs.pciutils
 
-              # buildEnv takes the first priority for each output. Keep this
-              # before enableAllTerminfo while both rxvt variants ship the same files.
+              # enableAllTerminfo includes two rxvt variants with identical terminfo files.
+              # buildEnv uses the first priority it sees for each output. Remove this
+              # override once both hosts build without it and report no rxvt collisions.
+              # See https://github.com/NixOS/nixpkgs/pull/60365 for the warning behavior.
               (lib.hiPrio pkgs.rxvt-unicode-unwrapped.terminfo)
             ];
           };
