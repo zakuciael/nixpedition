@@ -1,15 +1,23 @@
 {
   services.nixbot.traefik =
-    { host, config, ... }:
+    {
+      host,
+      config,
+      lib,
+      ...
+    }:
     let
+      inherit (config.services.traefik) tls;
       inherit (host.constants.services.nixbot) domain port;
     in
     {
       nixbot.http = {
-        routers.nixbot = import ../traefik/_router.nix {
-          inherit config domain;
+        routers.nixbot = {
+          rule = if tls == null then "Host(`nixbot.localhost`)" else "Host(`${domain}`)";
+          entryPoints = [ "http" ] ++ lib.optional (tls != null) "https";
           service = "nixbot";
-        };
+        }
+        // lib.optionalAttrs (tls != null) { inherit tls; };
 
         serversTransports.nixbot = {
           # respondingTimeouts = {
