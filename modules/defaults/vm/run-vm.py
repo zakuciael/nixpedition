@@ -19,7 +19,8 @@ def main(vm, name, args):
         help="mount DIR at /mnt/NAME (repeatable, read-only by default)",
     )
     parser.add_argument(
-        "--network", action="store_true", help="allow outbound network access",
+        "--network", action="store_true",
+        help="allow outbound connections and use external Nix caches",
     )
     options = parser.parse_args(args)
 
@@ -68,6 +69,9 @@ def main(vm, name, args):
             NIX_DISK_IMAGE=f"{tmp}/root.qcow2",
             QEMU_NET_OPTS=",".join([*network, *forwards.values()]),
         )
+        if options.network:
+            params = env.get("QEMU_KERNEL_PARAMS", "")
+            env["QEMU_KERNEL_PARAMS"] = f"{params} vm.network=1".strip()
         command = [vm]
         for share in shares.values():
             command.extend(["-virtfs", share])

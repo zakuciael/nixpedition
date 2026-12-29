@@ -90,7 +90,7 @@ The runner deletes the guest disk on exit.
 ### VM options
 
 By default, the VM has no forwarded ports, host shares or outbound access.
-Offline builds can pause while Nix waits for external caches.
+Offline builds skip external Nix caches. Their inputs must be available in the guest.
 
 Pass options after `--`. You can repeat `-p` and `-s`.
 
@@ -99,7 +99,7 @@ Pass options after `--`. You can repeat `-p` and `-s`.
 | `-p HOST:GUEST` | Forward TCP on `127.0.0.1`. The guest firewall still applies. SSH uses guest port 2222. |
 | `-s "$PWD:repo"` | Mount the current directory read-only at `/mnt/repo`. |
 | `-s "$PWD:repo:rw"` | Allow writes to the host directory. Changes survive shutdown. |
-| `--network` | Allow outbound connections. GitHub and Cloudflare integrations stay disabled. |
+| `--network` | Allow outbound connections and use external Nix caches. GitHub and Cloudflare integrations stay disabled. |
 
 If Nix reports a shallow clone, replace `.#vm-francois` with `"git+file://$PWD?shallow=1#vm-francois"`.
 

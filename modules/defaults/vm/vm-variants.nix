@@ -10,6 +10,18 @@
       restrictNetwork = true;
     };
 
+    # Determinate appends a cache after nix.custom.conf, so disable substitution
+    # itself. NixBot's evaluation sandbox can read /etc/nix but not /run.
+    nix.extraOptions = lib.mkAfter "!include /etc/nix/vm-offline.conf";
+    system.activationScripts.vmOffline = {
+      deps = [ "etc" ];
+      text = ''
+        if [[ " $(</proc/cmdline) " != *" vm.network=1 "* ]]; then
+          echo 'substitute = false' > /etc/nix/vm-offline.conf
+        fi
+      '';
+    };
+
     # Only the runner's 9p exports have the vm- prefix.
     systemd.services.vm-shares = {
       wantedBy = [ "multi-user.target" ];
