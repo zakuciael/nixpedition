@@ -8,11 +8,6 @@
         "ovh-francois-service-name" = { };
       };
 
-      terraform.required_providers.ovh = {
-        source = "ovh/ovh";
-        version = "2.22.0";
-      };
-
       provider."ovh" = {
         endpoint = "ovh-eu";
         client_id = utils.readSecret "ovh-client-id";
