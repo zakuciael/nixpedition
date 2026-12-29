@@ -24,13 +24,9 @@
 
       format = pkgs.formats.json { };
       cfg = config.services.traefik;
-      httpsEnabled = cfg.tls != null;
     in
     {
-      networking.firewall = {
-        allowedTCPPorts = [ 80 ] ++ lib.optional httpsEnabled 443;
-        allowedUDPPorts = lib.optional httpsEnabled 443;
-      };
+      networking.firewall.allowedTCPPorts = [ 80 ];
 
       services.traefik = {
         enable = true;
@@ -40,23 +36,9 @@
         group = config.virtualisation.oci-containers.backend;
 
         staticConfigOptions = {
-          entryPoints = {
-            http = {
-              address = ":80";
-              asDefault = true;
-              http = lib.mkIf httpsEnabled {
-                redirections.entrypoint = {
-                  to = "https";
-                  scheme = "https";
-                };
-              };
-            };
-            https = lib.mkIf httpsEnabled {
-              address = ":443";
-              asDefault = true;
-              http = { inherit (cfg) tls; };
-              http3 = { };
-            };
+          entryPoints.http = {
+            address = ":80";
+            asDefault = true;
           };
 
           # Enable docker provider only if a OCI Container backend is enabled and it exposes an API socket.
@@ -129,12 +111,9 @@
       virtualisation.vmVariant = {
         networking.firewall.allowedTCPPorts = [ 8080 ];
 
-        services.traefik = {
-          tls = lib.mkForce null;
-          staticConfigOptions = {
-            api.insecure = true;
-            log.level = "TRACE";
-          };
+        services.traefik.staticConfigOptions = {
+          api.insecure = true;
+          log.level = "TRACE";
         };
       };
     };

@@ -2,6 +2,8 @@
   services.traefik.nixos =
     { config, lib, ... }:
     let
+      inherit (config.services.traefik) tls;
+
       # Traefik reports missing entry points as errors. An empty list would
       # expose an HTTPS-only router on the default HTTP entry point.
       withoutHttps =
@@ -35,7 +37,7 @@
         dynamicFiles = lib.mkOption {
           internal = true;
           type = lib.types.attrsOf lib.types.json;
-          apply = if config.services.traefik.tls == null then lib.mapAttrs filterFile else lib.id;
+          apply = if tls == null then lib.mapAttrs filterFile else lib.id;
         };
 
         tls = lib.mkOption {
@@ -51,33 +53,57 @@
         };
       };
 
-      config = lib.mkIf ((config.services.traefik.tls.certResolver or null) == "cloudflare") {
-        services.traefik = {
-          environmentFiles = [ config.sops.templates."traefik/envs".path ];
-          staticConfigOptions.certificatesResolvers.cloudflare.acme = {
-            dnsChallenge = {
-              provider = "cloudflare";
-              propagation.delayBeforeChecks = 0;
-            };
-            email = "me@krzysztofsaczuk.pl";
-            storage = "acme.json";
-          };
-        };
+      config = lib.mkMerge [
+        { virtualisation.vmVariant.services.traefik.tls = lib.mkForce null; }
 
-        clan.core.vars.generators = {
-          "traefik-cf-token" = {
-            files."token".secret = true;
-            prompts.token = {
-              description = "Cloudflare API token for Traefik";
-              type = "hidden";
-              persist = true;
+        (lib.mkIf (tls != null) {
+          networking.firewall = {
+            allowedTCPPorts = [ 443 ];
+            allowedUDPPorts = [ 443 ];
+          };
+
+          services.traefik.staticConfigOptions.entryPoints = {
+            http.http.redirections.entrypoint = {
+              to = "https";
+              scheme = "https";
+            };
+            https = {
+              address = ":443";
+              asDefault = true;
+              http = { inherit tls; };
+              http3 = { };
             };
           };
-        };
+        })
 
-        sops.templates."traefik/envs".content = ''
-          CF_DNS_API_TOKEN=${config.sops.placeholder."vars/traefik-cf-token/token"}
-        '';
-      };
+        (lib.mkIf ((tls.certResolver or null) == "cloudflare") {
+          services.traefik = {
+            environmentFiles = [ config.sops.templates."traefik/envs".path ];
+            staticConfigOptions.certificatesResolvers.cloudflare.acme = {
+              dnsChallenge = {
+                provider = "cloudflare";
+                propagation.delayBeforeChecks = 0;
+              };
+              email = "me@krzysztofsaczuk.pl";
+              storage = "acme.json";
+            };
+          };
+
+          clan.core.vars.generators = {
+            "traefik-cf-token" = {
+              files."token".secret = true;
+              prompts.token = {
+                description = "Cloudflare API token for Traefik";
+                type = "hidden";
+                persist = true;
+              };
+            };
+          };
+
+          sops.templates."traefik/envs".content = ''
+            CF_DNS_API_TOKEN=${config.sops.placeholder."vars/traefik-cf-token/token"}
+          '';
+        })
+      ];
     };
 }
