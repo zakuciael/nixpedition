@@ -1,13 +1,7 @@
 {
   services.nixbot.traefik =
-    {
-      host,
-      config,
-      lib,
-      ...
-    }:
+    { host, ... }:
     let
-      inherit (config.services.traefik) tls;
       inherit (host.constants.services.nixbot) domain port;
     in
     {
@@ -19,8 +13,7 @@
             "https"
           ];
           service = "nixbot";
-        }
-        // lib.optionalAttrs (tls != null) { inherit tls; };
+        };
 
         serversTransports.nixbot = {
           # respondingTimeouts = {

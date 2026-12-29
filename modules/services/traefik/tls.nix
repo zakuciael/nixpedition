@@ -44,7 +44,7 @@
             certResolver = "cloudflare";
           };
           description = ''
-            TLS settings for the HTTPS entry point and service routers.
+            Routers inherit TLS settings from the HTTPS entry point unless they define their own tls block.
             Set certResolver to a name from staticConfigOptions.certificatesResolvers.
             Use { } for certificates loaded from files or null for HTTP only.
           '';
