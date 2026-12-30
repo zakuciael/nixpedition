@@ -13,6 +13,14 @@
         types
         mkDefault
         ;
+      externalSecret = pkgs.writeShellApplication {
+        name = "terranix-external-secret";
+        runtimeInputs = [ pkgs.jq ];
+        text = ''
+          secret=$(terranix-secret "$1")
+          printf '%s' "$secret" | jq -Rs '{secret: .}'
+        '';
+      };
     in
     {
       options.secrets = mkOption {
@@ -38,21 +46,12 @@
       config = {
         data.external =
           config.secrets
-          |> lib.mapAttrs' (
-            name: value: {
-              inherit name;
-              value = {
-                program = [
-                  (lib.getExe (
-                    pkgs.writeShellApplication {
-                      name = "get-${name}-secret";
-                      text = ''
-                        jq -n --arg secret "$(clan secrets get ${value.secretName})" '{"secret":$secret}'
-                      '';
-                    }
-                  ))
-                ];
-              };
+          |> lib.mapAttrs (
+            _: value: {
+              program = [
+                (lib.getExe externalSecret)
+                value.secretName
+              ];
             }
           );
       };
