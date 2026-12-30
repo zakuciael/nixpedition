@@ -21,6 +21,16 @@
       knownHostsName = "deploy.known_hosts";
       audience = "clan-defer-restart";
 
+      # The effect shares the runner's network namespace. Use its local API
+      # for both requests because Cloudflare can reject Python clients.
+      runner =
+        deferRestarts
+        |> lib.attrNames
+        |> lib.findSingle (name: deferRestarts.${name}.nixbot) (throw "No deployment host runs NixBot") (
+          throw "Multiple deployment hosts run NixBot"
+        );
+      nixbotPort = self.nixosConfigurations.${runner}.config.services.nixbot.port;
+
       # The token identifies the build, even when NixBot reused a PR build
       # for a different commit. Only the public run path leaves the sandbox.
       findDeployRun = pkgs.writers.writePython3Bin "find-deploy-run" { } ''
@@ -30,15 +40,18 @@
         import subprocess
         import urllib.request
 
+        api = "http://127.0.0.1:${toString nixbotPort}/api"
+        os.environ["no_proxy"] = "127.0.0.1"
+        os.environ["NIXBOT_ID_TOKEN_REQUEST_URL"] = api + "/v1/id-token"
         token = subprocess.check_output(["nixbot-id-token", "${audience}"])
         payload = token.split(b".")[1]
         identity = json.loads(base64.urlsafe_b64decode(payload + b"=="))
         repo = identity["forge"] + "/" + identity["repository"]
-        api = os.environ["NIXBOT_API_URL"] + "/api/repos/" + repo
+        repo_api = api + "/repos/" + repo
 
 
         def get(path):
-            with urllib.request.urlopen(api + path, timeout=5) as response:
+            with urllib.request.urlopen(repo_api + path, timeout=5) as response:
                 return json.load(response)
 
 
