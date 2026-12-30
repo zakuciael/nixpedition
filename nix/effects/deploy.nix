@@ -88,10 +88,10 @@
             net = nixos.config.clan.core.networking;
           in
           {
-            units = cfg.deferRestart;
+            units = cfg.deferredServices;
             nixbot = nixos.config.services.nixbot.enable or false;
             inherit (net) targetHost;
-            include = !cfg.requireExplicitUpdate && net.targetHost != null && cfg.deferRestart != [ ];
+            include = !cfg.requireExplicitUpdate && net.targetHost != null && cfg.deferredServices != [ ];
           }
         )
         |> filterAttrs (_: m: m.include)
