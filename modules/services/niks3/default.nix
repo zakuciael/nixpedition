@@ -27,7 +27,7 @@
     {
       imports = [ inputs.niks3.nixosModules.default ];
 
-      # Keep the binary cache up through activation; restart after deploy.
+      # Keep the binary cache available for uploads throughout deployment.
       clan.core.deployment.deferRestart = [ "niks3" ];
 
       virtualisation.vmVariant =

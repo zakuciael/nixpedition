@@ -59,7 +59,7 @@ pub fn normalize_unit_name(name: &str) -> Result<String> {
     if name.is_empty()
         || name.contains('/')
         || name.contains('\\')
-        || name.contains('\0')
+        || name.contains(['\0', '\n', '\r'])
         || name.starts_with('.')
         || name.ends_with('.')
         || (name.contains('.') && !name.ends_with(".service"))
@@ -232,7 +232,7 @@ fn key_change_kind(section: &str, key: &str) -> UnitComparison {
     }
 }
 
-fn escalate(current: UnitComparison, next: UnitComparison) -> UnitComparison {
+pub(crate) fn escalate(current: UnitComparison, next: UnitComparison) -> UnitComparison {
     match (current, next) {
         (_, UnitComparison::NeedsRestart) | (UnitComparison::NeedsRestart, _) => {
             UnitComparison::NeedsRestart

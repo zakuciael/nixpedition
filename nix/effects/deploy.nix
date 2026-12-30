@@ -15,12 +15,54 @@
         concatStringsSep
         escapeShellArgs
         filterAttrs
-        getExe'
         mapAttrs
-        optionalString
         ;
 
       knownHostsName = "deploy.known_hosts";
+      audience = "clan-defer-restart";
+
+      # The token identifies the build, even when NixBot reused a PR build
+      # for a different commit. Only the public run path leaves the sandbox.
+      findDeployRun = pkgs.writers.writePython3Bin "find-deploy-run" { } ''
+        import base64
+        import json
+        import os
+        import subprocess
+        import urllib.request
+
+        token = subprocess.check_output(["nixbot-id-token", "${audience}"])
+        payload = token.split(b".")[1]
+        identity = json.loads(base64.urlsafe_b64decode(payload + b"=="))
+        repo = identity["forge"] + "/" + identity["repository"]
+        api = os.environ["NIXBOT_API_URL"] + "/api/repos/" + repo
+
+
+        def get(path):
+            with urllib.request.urlopen(api + path, timeout=5) as response:
+                return json.load(response)
+
+
+        # The API addresses builds by repository number, not global ID.
+        page = 1
+        while True:
+            builds = get(f"/builds?page={page}")
+            build = next((b for b in builds["items"]
+                          if b["id"] == identity["build_id"]), None)
+            if build:
+                break
+            if not builds["has_next"]:
+                raise SystemExit("Cannot find the NixBot deployment build")
+            page += 1
+
+        details = get(f"/builds/{build['number']}")
+        runs = [r["id"] for r in details["effects"]
+                if r["kind"] == "push" and r["name"] == identity["effect"]
+                and r["status"] == "running"]
+        if len(runs) != 1:
+            raise SystemExit("Cannot identify a unique running deployment effect")
+        print(f"{repo}/effects/runs/{runs[0]}")
+      '';
+
       tfCfg = config'.terranix.terranixConfigurations.nixpedition;
       tfBinaryName = tfCfg.result.terraformWrapper.meta.mainProgram;
 
@@ -46,94 +88,65 @@
             net = nixos.config.clan.core.networking;
           in
           {
-            units = cfg.deferRestart;
+            units = cfg.deferredServices;
+            nixbot = nixos.config.services.nixbot.enable or false;
             inherit (net) targetHost;
-            include = !cfg.requireExplicitUpdate && net.targetHost != null && cfg.deferRestart != [ ];
+            include = !cfg.requireExplicitUpdate && net.targetHost != null && cfg.deferredServices != [ ];
           }
         )
         |> filterAttrs (_: m: m.include)
-        |> mapAttrs (_: m: { inherit (m) units targetHost; });
+        |> mapAttrs (_: m: { inherit (m) units targetHost nixbot; });
 
       sshRemote =
-        targetHost: opts: remoteCommands:
+        targetHost: remoteCommands:
         let
           matched = builtins.match "([^@]+)@([^:]+):([0-9]+)" targetHost;
           user = builtins.elemAt matched 0;
           host = builtins.elemAt matched 1;
           port = builtins.elemAt matched 2;
         in
-        hci-effects.ssh (
-          {
-            destination = "${user}@${host}";
-            sshOptions = "-o BatchMode=yes -o StrictHostKeyChecking=accept-new -p ${port}";
-          }
-          // opts
-        ) remoteCommands;
+        hci-effects.ssh {
+          destination = "${user}@${host}";
+          sshOptions = "-o BatchMode=yes -o StrictHostKeyChecking=accept-new -p ${port}";
+        } remoteCommands;
 
+      # A detached systemd lock holder survives a killed runner. Instead, the
+      # remote shell holds the flock until the effect closes the SSH input pipe.
+      # Only the queued restart job needs to survive the session.
       holdDeferredRestarts =
         deferRestarts
         |> concatMapAttrsStringSep "\n" (
           machine:
-          { targetHost, ... }:
+          {
+            targetHost,
+            units,
+            nixbot,
+          }:
           /* bash */ ''
             echo "Holding defer-restart flock on ${machine}"
-            _defer_hold_unit="clan-defer-restart-hold-${machine}-$$"
-            ${sshRemote targetHost { inheritVariables = [ "_defer_hold_unit" ]; } ''
-              mkdir -p /run/clan-defer-restart
-              systemd-run \
-                --no-block \
-                --collect \
-                --unit="$_defer_hold_unit" \
-                ${getExe' pkgs.util-linux "flock"} /run/clan-defer-restart/deploy.lock \
-                ${getExe' pkgs.coreutils "sleep"} infinity \
-                >/dev/null
-            ''}
-            defer_restart_hold_unit_${machine}="$_defer_hold_unit"
-          ''
-        );
-
-      cleanupDeferredRestartHolds =
-        deferRestarts
-        |> concatMapAttrsStringSep "\n" (
-          machine:
-          { targetHost, ... }:
-          /* bash */ ''
-            _defer_hold_unit="''${defer_restart_hold_unit_${machine}-}"
-            if [ -n "$_defer_hold_unit" ]; then
-              echo "Releasing defer-restart flock on ${machine} ($_defer_hold_unit)"
-              ${
-                sshRemote targetHost { inheritVariables = [ "_defer_hold_unit" ]; } ''
-                  systemctl stop "$_defer_hold_unit" 2>/dev/null || true
-                ''
-              } || true
-            fi
-          ''
-        );
-
-      # The hold above is started asynchronously; poll until its flock is held
-      # (flock -n fails ⇒ lock busy) or give up.
-      assertDeferredRestartHolds =
-        deferRestarts
-        |> concatMapAttrsStringSep "\n" (
-          machine:
-          { targetHost, ... }:
-          /* bash */ ''
-            held=0
-            for _ in $(seq 1 50); do
-              if ! ${
-                sshRemote targetHost { } ''
-                  flock -n /run/clan-defer-restart/deploy.lock -c :
-                ''
-              }; then
-                held=1
-                break
-              fi
-              sleep 0.2
-            done
-            if [ "$held" -ne 1 ]; then
-              echo "defer-restart hold is not active on ${machine}" >&2
-              exit 1
-            fi
+            coproc hold_${machine} {
+              ${sshRemote targetHost ''
+                set -eu
+                mkdir -p /run/clan-defer-restart
+                exec 9>/run/clan-defer-restart/deploy.lock
+                flock -n 9
+                old=$(readlink -e /run/current-system)
+                echo held
+                read -r request run
+                test "$request" = schedule
+                before=()
+                ${lib.optionalString nixbot ''
+                  if [[ "$run" != local ]]; then
+                    before=(--before /run/current-system/sw/bin/nixbot-wait-for-deploy "$run")
+                  fi
+                ''}
+                /run/current-system/sw/bin/clan-defer-restart schedule "''${before[@]}" --old "$old" ${escapeShellArgs units}
+                echo scheduled
+                cat >/dev/null
+              ''}
+            }
+            read -r -t 120 reply <&"''${hold_${machine}[0]}"
+            test "$reply" = held
           ''
         );
 
@@ -141,12 +154,12 @@
         deferRestarts
         |> concatMapAttrsStringSep "\n" (
           machine:
-          { units, targetHost }:
+          { units, ... }:
           /* bash */ ''
             echo "Scheduling deferred restart on ${machine}: ${units |> concatStringsSep ", "}"
-            ${sshRemote targetHost { } ''
-              clan-defer-restart schedule ${escapeShellArgs units}
-            ''}
+            echo "schedule $deployRun" >&"''${hold_${machine}[1]}"
+            read -r -t 30 reply <&"''${hold_${machine}[0]}"
+            test "$reply" = scheduled
           ''
         );
     in
@@ -160,6 +173,7 @@
           effect = hci-effects.mkEffect {
             name = "deploy";
             lock = "production";
+            idTokenAudiences = [ audience ];
 
             checkout = true;
             inputs = [
@@ -197,15 +211,16 @@
             '';
 
             effectScript = /* bash */ ''
-              # Hold host flocks for the whole effect via remote systemd
-              # units; stop those units on EXIT so the flock is released even
-              # when teardown does not kill a background SSH hold.
-              cleanup_defer_restart_holds() {
-                ${cleanupDeferredRestartHolds}
-              }
-              trap cleanup_defer_restart_holds EXIT INT TERM
+              # Local nbo runs have no NixBot result to persist. Resolve a
+              # hosted run before making any changes to the deployment.
+              deployRun=local
+              if [[ -n "''${NIXBOT_API_TOKEN:-}" ]]; then
+                deployRun=$(${lib.getExe findDeployRun})
+              fi
+
+              # Open SSH before activation. The old sshd may reject new
+              # logins once the switch replaces its configuration.
               ${holdDeferredRestarts}
-              ${optionalString (deferRestarts != { }) assertDeferredRestartHolds}
 
               echo "Applying Terraform configuration"
               ${lib.getExe terraformScript}
@@ -221,7 +236,8 @@
               clan machines update \
                 --host-key-check accept-new
 
-              # Queue change-gated restarts/reloads that block on the flocks held above
+              # Queue changed units on the existing sessions. Each systemd
+              # job waits for the effect to release its host lock.
               ${scheduleDeferredRestarts}
             '';
           };
