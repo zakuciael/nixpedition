@@ -13,13 +13,13 @@
   perSystem = {
     terranix.terranixConfigurations.nixpedition = {
       terraformWrapper.prefixText = ''
-        AWS_ACCESS_KEY_ID=$(clan secrets get cf-s3-access-key)
+        AWS_ACCESS_KEY_ID=$(terranix-secret cf-s3-access-key)
         export AWS_ACCESS_KEY_ID
 
-        AWS_SECRET_ACCESS_KEY=$(clan secrets get cf-s3-secret-key)
+        AWS_SECRET_ACCESS_KEY=$(terranix-secret cf-s3-secret-key)
         export AWS_SECRET_ACCESS_KEY
 
-        AWS_ENDPOINT_URL_S3=$(clan secrets get cf-s3-endpoint)
+        AWS_ENDPOINT_URL_S3=$(terranix-secret cf-s3-endpoint)
         export AWS_ENDPOINT_URL_S3
 
         AWS_DEFAULT_REGION="auto"

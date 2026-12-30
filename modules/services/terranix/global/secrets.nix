@@ -1,4 +1,4 @@
-{ inputs, ... }:
+{ inputs, self, ... }:
 {
   flake.terranixModules.secrets =
     {
@@ -62,15 +62,36 @@
     {
       system,
       pkgs,
+      lib,
       ...
     }:
     let
       lib' = pkgs.lib.extend (import "${inputs.terranix}/core/helpers.nix" pkgs);
+      workdir = "terraform/nixpedition";
+      # Both the wrapper and external data sources run in the plan workdir.
+      # Resolve Clan's SOPS tools at build time, but read the checkout on every call.
+      clanPkgs = inputs.clan-core.inputs.nixpkgs.legacyPackages.${system};
+      root = workdir |> lib.path.subpath.components |> lib.concatMapStrings (_: "../");
+      clanDir = "${root}${self.clanInternals.inventoryClass.relativeDirectory}" |> lib.removeSuffix "/";
+      getSecret = pkgs.writeShellApplication {
+        name = "terranix-secret";
+        runtimeInputs = [
+          clanPkgs.sops
+          clanPkgs.gnupg
+        ]
+        ++ lib.attrVals self.clanInternals.secrets.age.plugins clanPkgs;
+        text = ''
+          exec sops decrypt ${lib.escapeShellArg clanDir}/sops/secrets/"$1"/secret
+        '';
+      };
     in
     {
       terranix.terranixConfigurations.nixpedition = {
-        workdir = "terraform/nixpedition";
-        terraformWrapper.extraRuntimeInputs = [ inputs.clan-core.packages.${system}.clan-cli ];
+        inherit workdir;
+        terraformWrapper.extraRuntimeInputs = [
+          inputs.clan-core.packages.${system}.clan-cli
+          getSecret
+        ];
         extraArgs = {
           utils = {
             readSecret = name: "\${data.external.${name}.result.secret}";
