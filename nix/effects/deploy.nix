@@ -15,9 +15,7 @@
         concatStringsSep
         escapeShellArgs
         filterAttrs
-        getExe'
         mapAttrs
-        optionalString
         ;
 
       knownHostsName = "deploy.known_hosts";
@@ -55,85 +53,48 @@
         |> mapAttrs (_: m: { inherit (m) units targetHost; });
 
       sshRemote =
-        targetHost: opts: remoteCommands:
+        targetHost: remoteCommands:
         let
           matched = builtins.match "([^@]+)@([^:]+):([0-9]+)" targetHost;
           user = builtins.elemAt matched 0;
           host = builtins.elemAt matched 1;
           port = builtins.elemAt matched 2;
         in
-        hci-effects.ssh (
-          {
-            destination = "${user}@${host}";
-            sshOptions = "-o BatchMode=yes -o StrictHostKeyChecking=accept-new -p ${port}";
-          }
-          // opts
-        ) remoteCommands;
+        hci-effects.ssh {
+          destination = "${user}@${host}";
+          sshOptions = "-o BatchMode=yes -o StrictHostKeyChecking=accept-new -p ${port}";
+        } remoteCommands;
 
+      # A detached systemd lock holder survives a killed runner. Instead, the
+      # remote shell holds the flock until the effect closes the SSH input pipe.
+      # Only the queued restart job needs to survive the session.
       holdDeferredRestarts =
         deferRestarts
         |> concatMapAttrsStringSep "\n" (
           machine:
-          { targetHost, ... }:
+          {
+            targetHost,
+            units,
+          }:
           /* bash */ ''
             echo "Holding defer-restart flock on ${machine}"
-            _defer_hold_unit="clan-defer-restart-hold-${machine}-$$"
-            ${sshRemote targetHost { inheritVariables = [ "_defer_hold_unit" ]; } ''
-              mkdir -p /run/clan-defer-restart
-              systemd-run \
-                --no-block \
-                --collect \
-                --unit="$_defer_hold_unit" \
-                ${getExe' pkgs.util-linux "flock"} /run/clan-defer-restart/deploy.lock \
-                ${getExe' pkgs.coreutils "sleep"} infinity \
-                >/dev/null
-            ''}
-            defer_restart_hold_unit_${machine}="$_defer_hold_unit"
-          ''
-        );
-
-      cleanupDeferredRestartHolds =
-        deferRestarts
-        |> concatMapAttrsStringSep "\n" (
-          machine:
-          { targetHost, ... }:
-          /* bash */ ''
-            _defer_hold_unit="''${defer_restart_hold_unit_${machine}-}"
-            if [ -n "$_defer_hold_unit" ]; then
-              echo "Releasing defer-restart flock on ${machine} ($_defer_hold_unit)"
-              ${
-                sshRemote targetHost { inheritVariables = [ "_defer_hold_unit" ]; } ''
-                  systemctl stop "$_defer_hold_unit" 2>/dev/null || true
-                ''
-              } || true
-            fi
-          ''
-        );
-
-      # The hold above is started asynchronously; poll until its flock is held
-      # (flock -n fails ⇒ lock busy) or give up.
-      assertDeferredRestartHolds =
-        deferRestarts
-        |> concatMapAttrsStringSep "\n" (
-          machine:
-          { targetHost, ... }:
-          /* bash */ ''
-            held=0
-            for _ in $(seq 1 50); do
-              if ! ${
-                sshRemote targetHost { } ''
-                  flock -n /run/clan-defer-restart/deploy.lock -c :
-                ''
-              }; then
-                held=1
-                break
-              fi
-              sleep 0.2
-            done
-            if [ "$held" -ne 1 ]; then
-              echo "defer-restart hold is not active on ${machine}" >&2
-              exit 1
-            fi
+            coproc hold_${machine} {
+              ${sshRemote targetHost ''
+                set -eu
+                mkdir -p /run/clan-defer-restart
+                exec 9>/run/clan-defer-restart/deploy.lock
+                flock -n 9
+                old=$(readlink -e /run/current-system)
+                echo held
+                read -r request
+                test "$request" = schedule
+                /run/current-system/sw/bin/clan-defer-restart schedule --old "$old" ${escapeShellArgs units}
+                echo scheduled
+                cat >/dev/null
+              ''}
+            }
+            read -r -t 120 reply <&"''${hold_${machine}[0]}"
+            test "$reply" = held
           ''
         );
 
@@ -141,12 +102,12 @@
         deferRestarts
         |> concatMapAttrsStringSep "\n" (
           machine:
-          { units, targetHost }:
+          { units, ... }:
           /* bash */ ''
             echo "Scheduling deferred restart on ${machine}: ${units |> concatStringsSep ", "}"
-            ${sshRemote targetHost { } ''
-              clan-defer-restart schedule ${escapeShellArgs units}
-            ''}
+            echo "schedule" >&"''${hold_${machine}[1]}"
+            read -r -t 30 reply <&"''${hold_${machine}[0]}"
+            test "$reply" = scheduled
           ''
         );
     in
@@ -197,15 +158,9 @@
             '';
 
             effectScript = /* bash */ ''
-              # Hold host flocks for the whole effect via remote systemd
-              # units; stop those units on EXIT so the flock is released even
-              # when teardown does not kill a background SSH hold.
-              cleanup_defer_restart_holds() {
-                ${cleanupDeferredRestartHolds}
-              }
-              trap cleanup_defer_restart_holds EXIT INT TERM
+              # Open SSH before activation. The old sshd may reject new
+              # logins once the switch replaces its configuration.
               ${holdDeferredRestarts}
-              ${optionalString (deferRestarts != { }) assertDeferredRestartHolds}
 
               echo "Applying Terraform configuration"
               ${lib.getExe terraformScript}
@@ -221,7 +176,8 @@
               clan machines update \
                 --host-key-check accept-new
 
-              # Queue change-gated restarts/reloads that block on the flocks held above
+              # Queue changed units on the existing sessions. Each systemd
+              # job waits for the effect to release its host lock.
               ${scheduleDeferredRestarts}
             '';
           };
