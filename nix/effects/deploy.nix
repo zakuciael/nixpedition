@@ -19,6 +19,50 @@
         ;
 
       knownHostsName = "deploy.known_hosts";
+      audience = "clan-defer-restart";
+
+      # The token identifies the build, even when NixBot reused a PR build
+      # for a different commit. Only the public run path leaves the sandbox.
+      findDeployRun = pkgs.writers.writePython3Bin "find-deploy-run" { } ''
+        import base64
+        import json
+        import os
+        import subprocess
+        import urllib.request
+
+        token = subprocess.check_output(["nixbot-id-token", "${audience}"])
+        payload = token.split(b".")[1]
+        identity = json.loads(base64.urlsafe_b64decode(payload + b"=="))
+        repo = identity["forge"] + "/" + identity["repository"]
+        api = os.environ["NIXBOT_API_URL"] + "/api/repos/" + repo
+
+
+        def get(path):
+            with urllib.request.urlopen(api + path, timeout=5) as response:
+                return json.load(response)
+
+
+        # The API addresses builds by repository number, not global ID.
+        page = 1
+        while True:
+            builds = get(f"/builds?page={page}")
+            build = next((b for b in builds["items"]
+                          if b["id"] == identity["build_id"]), None)
+            if build:
+                break
+            if not builds["has_next"]:
+                raise SystemExit("Cannot find the NixBot deployment build")
+            page += 1
+
+        details = get(f"/builds/{build['number']}")
+        runs = [r["id"] for r in details["effects"]
+                if r["kind"] == "push" and r["name"] == identity["effect"]
+                and r["status"] == "running"]
+        if len(runs) != 1:
+            raise SystemExit("Cannot identify a unique running deployment effect")
+        print(f"{repo}/effects/runs/{runs[0]}")
+      '';
+
       tfCfg = config'.terranix.terranixConfigurations.nixpedition;
       tfBinaryName = tfCfg.result.terraformWrapper.meta.mainProgram;
 
@@ -45,12 +89,13 @@
           in
           {
             units = cfg.deferRestart;
+            nixbot = nixos.config.services.nixbot.enable or false;
             inherit (net) targetHost;
             include = !cfg.requireExplicitUpdate && net.targetHost != null && cfg.deferRestart != [ ];
           }
         )
         |> filterAttrs (_: m: m.include)
-        |> mapAttrs (_: m: { inherit (m) units targetHost; });
+        |> mapAttrs (_: m: { inherit (m) units targetHost nixbot; });
 
       sshRemote =
         targetHost: remoteCommands:
@@ -75,6 +120,7 @@
           {
             targetHost,
             units,
+            nixbot,
           }:
           /* bash */ ''
             echo "Holding defer-restart flock on ${machine}"
@@ -86,9 +132,15 @@
                 flock -n 9
                 old=$(readlink -e /run/current-system)
                 echo held
-                read -r request
+                read -r request run
                 test "$request" = schedule
-                /run/current-system/sw/bin/clan-defer-restart schedule --old "$old" ${escapeShellArgs units}
+                before=()
+                ${lib.optionalString nixbot ''
+                  if [[ "$run" != local ]]; then
+                    before=(--before /run/current-system/sw/bin/nixbot-wait-for-deploy "$run")
+                  fi
+                ''}
+                /run/current-system/sw/bin/clan-defer-restart schedule "''${before[@]}" --old "$old" ${escapeShellArgs units}
                 echo scheduled
                 cat >/dev/null
               ''}
@@ -105,7 +157,7 @@
           { units, ... }:
           /* bash */ ''
             echo "Scheduling deferred restart on ${machine}: ${units |> concatStringsSep ", "}"
-            echo "schedule" >&"''${hold_${machine}[1]}"
+            echo "schedule $deployRun" >&"''${hold_${machine}[1]}"
             read -r -t 30 reply <&"''${hold_${machine}[0]}"
             test "$reply" = scheduled
           ''
@@ -121,6 +173,7 @@
           effect = hci-effects.mkEffect {
             name = "deploy";
             lock = "production";
+            idTokenAudiences = [ audience ];
 
             checkout = true;
             inputs = [
@@ -158,6 +211,13 @@
             '';
 
             effectScript = /* bash */ ''
+              # Local nbo runs have no NixBot result to persist. Resolve a
+              # hosted run before making any changes to the deployment.
+              deployRun=local
+              if [[ -n "''${NIXBOT_API_TOKEN:-}" ]]; then
+                deployRun=$(${lib.getExe findDeployRun})
+              fi
+
               # Open SSH before activation. The old sshd may reject new
               # logins once the switch replaces its configuration.
               ${holdDeferredRestarts}

@@ -23,6 +23,11 @@ const PROFILES_DIR: &str = "/nix/var/nix/profiles";
 /// The caller holds the deploy lock while scheduling and releases it afterwards.
 #[derive(Args)]
 pub(crate) struct Schedule {
+    /// Command and arguments to run under the lock before any actions.
+    /// End with another flag or --. A nonzero exit skips all actions.
+    #[usage(long, variadic)]
+    before: Vec<String>,
+
     /// Previous system toplevel (default: previous system profile generation)
     #[usage(long)]
     old: Option<PathBuf>,
@@ -55,7 +60,7 @@ impl Run for Schedule {
 
         let lock = resolve_lock(&self.runtime_dir, self.lock)
             .wrap_err("failed to schedule deferred restart")?;
-        cmd_schedule(self.old, &self.new, &lock, &self.units)
+        cmd_schedule(self.old, &self.new, &lock, &self.units, &self.before)
     }
 }
 
@@ -69,6 +74,7 @@ fn cmd_schedule(
     new: &Path,
     lock_file: &Path,
     units: &[String],
+    before: &[String],
 ) -> Result<()> {
     let new = new
         .canonicalize()
@@ -110,7 +116,7 @@ fn cmd_schedule(
         return Ok(());
     }
 
-    let script = build_action_script(&unit_name, &restart, &reload);
+    let script = build_action_script(&unit_name, &restart, &reload, before);
     debug!(
         transient_unit = %unit_name,
         script = %script.to_string_lossy(),
@@ -233,8 +239,20 @@ impl Pending {
     }
 }
 
-fn build_action_script(job: &str, restart: &Pending, reload: &Pending) -> OsString {
+fn build_action_script(
+    job: &str,
+    restart: &Pending,
+    reload: &Pending,
+    before: &[String],
+) -> OsString {
     let mut script = OsString::new();
+    for arg in before {
+        script.push_quoted(Sh, arg.as_str());
+        script.push(" ");
+    }
+    if !before.is_empty() {
+        script.push("|| exit 1; ");
+    }
     for (action, pending) in [("try-restart", restart), ("reload", reload)] {
         if pending.units.is_empty() {
             continue;
@@ -320,7 +338,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn retries_clear_each_successful_transaction() {
+    fn retries_survive_failed_checks_and_clear_each_successful_transaction() {
         let dir = std::env::temp_dir().join(format!("defer test {}", rand::random::<u64>()));
         let units = ["a".to_owned(), "b".to_owned()];
         let lock = dir.join("deploy.lock");
@@ -336,9 +354,9 @@ mod tests {
         let (mut restart, mut reload) = plan_actions(&lock, &dir, &dir, &units).unwrap();
         restart.units.insert("a.service".into());
         reload.units.insert("b.service".into());
-        let run = |job, restart: &Pending, reload: &Pending| {
+        let run = |job, restart: &Pending, reload: &Pending, before: &[String]| {
             let mut command = OsString::from("systemctl() { test \"$1\" = try-restart; }; ");
-            command.push(build_action_script(job, restart, reload));
+            command.push(build_action_script(job, restart, reload, before));
             std::process::Command::new("/bin/sh")
                 .arg("-c")
                 .arg(command)
@@ -347,15 +365,23 @@ mod tests {
         };
         restart.save("first").unwrap();
         reload.save("first").unwrap();
+        assert!(!run(
+            "first",
+            &restart,
+            &reload,
+            &["false".into(), "; exit 0".into()]
+        )
+        .success());
+
         // The next deployment compares two identical generations.
         let (retry, refresh) = plan_actions(&lock, &dir, &dir, &units).unwrap();
         assert_eq!(retry.units, restart.units);
         assert_eq!(refresh.units, reload.units);
         retry.save("second").unwrap();
         refresh.save("second").unwrap();
-        assert!(run("first", &restart, &reload).success());
+        assert!(run("first", &restart, &reload, &[]).success());
         assert!(restart.path.exists());
-        assert!(!run("second", &retry, &refresh).success());
+        assert!(!run("second", &retry, &refresh, &[]).success());
 
         let (retry, refresh) = plan_actions(&lock, &dir, &dir, &units).unwrap();
         assert!(retry.units.is_empty());
