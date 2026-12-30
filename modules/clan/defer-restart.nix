@@ -26,11 +26,17 @@
             restarted by `switch-to-configuration` during a deploy.
 
             Use this for services that run the deploy effect itself, or
-            whose bounce would abort remote activation (e.g. sshd). The
-            deploy effect holds a host flock for its lifetime and schedules
-            deferred `systemctl try-restart` / `reload` only for units
-            whose definition changed, after that flock is released
-            (effect sandbox gone).
+            whose restart would abort remote activation (e.g. sshd).
+            The deploy effect compares the active systems before and after
+            activation. Changed units restart or reload together under the
+            host lock once the effect releases it. Systemd still applies
+            normal dependency and ordering rules.
+
+            The next deployment retries pending actions for services still
+            in the list, even if their definitions have not changed. A
+            restart takes precedence over a reload. Each successful group
+            clears its own record in /run/clan-defer-restart. A reboot
+            clears both records because services start afresh.
 
             Multiple modules may append; duplicates are removed.
           '';
