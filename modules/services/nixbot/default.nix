@@ -23,6 +23,22 @@
         eval
         github
         ;
+      niks3 = host.constants.services.nixbot.niks3 or { };
+
+      # Only resolve deployed Clan secrets. The public reference never contains
+      # the token itself, and systemd reads the file when NixBot starts.
+      uploadToken =
+        let
+          parts = builtins.match "([^/]+)/([^/]+)" niks3.tokenRef;
+          generator = builtins.elemAt parts 0;
+          file = builtins.elemAt parts 1;
+          token = config.clan.core.vars.generators.${generator}.files.${file};
+        in
+        assert lib.assertMsg (parts != null) "Expected generator/file in nixbot niks3.tokenRef";
+        assert lib.assertMsg (
+          token.secret && token.deploy && token.neededFor == "services"
+        ) "NixBot's niks3.tokenRef must reference a deployed service secret";
+        token.path;
 
       # NixBot puts nix-eval-jobs.nix on PATH. The Determinate evaluator
       # lacks that attribute, and its CLI fails `nix flake archive --dry-run`
@@ -51,6 +67,7 @@
             services.nixbot = {
               useHTTPS = lib.mkForce false;
               github.enable = lib.mkForce false;
+              niks3.enable = lib.mkForce false;
             };
           };
 
@@ -84,6 +101,13 @@
             evalMaxMemorySize = eval.memory_limit;
 
             github.enable = true;
+
+            niks3 = {
+              enable = niks3.enable or false;
+              inherit (niks3) serverUrl;
+              package = inputs'.niks3.packages.default;
+              authTokenFile = uploadToken;
+            };
           };
         }
         (mkIf config.services.nixbot.github.enable {
@@ -111,18 +135,6 @@
             };
           };
         })
-        (
-          let
-            niks3Cfg = config.services.niks3;
-          in
-          mkIf niks3Cfg.enable {
-            services.nixbot.niks3 = {
-              enable = true;
-              inherit (niks3Cfg) serverUrl package;
-              authTokenFile = niks3Cfg.apiTokenFile;
-            };
-          }
-        )
       ];
     };
 }
