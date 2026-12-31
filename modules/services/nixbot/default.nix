@@ -16,7 +16,6 @@
     }:
     let
       inherit (lib) mkIf mkMerge;
-      inherit (inputs.nixbot.lib) interpolate;
 
       inherit (host.constants.services.nixbot)
         domain
@@ -117,36 +116,10 @@
             niks3Cfg = config.services.niks3;
           in
           mkIf niks3Cfg.enable {
-            # Needed to read the niks3 API token
-            users.users.nixbot.extraGroups = [ niks3Cfg.group ];
-
-            services.nixbot = {
-              niks3 = {
-                enable = true;
-                inherit (niks3Cfg) serverUrl package;
-                authTokenFile = niks3Cfg.apiTokenFile;
-              };
-
-              # Publish <project>.<channel>.<hostname> pins after successful
-              # host-system builds. Gating lives in the script; failures fail
-              # the attr (publication is a gate).
-              postBuildSteps = [
-                {
-                  name = "Pin NixOS host to niks3";
-                  environment = {
-                    NIKS3_SERVER_URL = niks3Cfg.serverUrl;
-                    NIKS3_AUTH_TOKEN_FILE = niks3Cfg.apiTokenFile;
-
-                    ATTR = interpolate "%(prop:attr)s";
-                    BRANCH = interpolate "%(prop:branch)s";
-                    DEFAULT_BRANCH = interpolate "%(prop:default_branch)s";
-                    OUT_LINK = interpolate "%(prop:out_link)s";
-                    PROJECT = interpolate "%(prop:project)s";
-                  };
-                  command = [ (lib.getExe pkgs.niks3-pin-host-system) ];
-                  warnOnly = false;
-                }
-              ];
+            services.nixbot.niks3 = {
+              enable = true;
+              inherit (niks3Cfg) serverUrl package;
+              authTokenFile = niks3Cfg.apiTokenFile;
             };
           }
         )
