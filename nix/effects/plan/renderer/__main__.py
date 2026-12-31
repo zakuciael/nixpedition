@@ -10,16 +10,36 @@ from changes import PlanError
 from comment import render
 
 
+def load(path):
+    return json.loads(path.read_bytes(), parse_float=Decimal) if path else {}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--head", required=True)
     parser.add_argument("--cli", type=Path)
+    parser.add_argument("--preview", choices=("", "full", "current"), default="")
+    parser.add_argument("--stack", type=Path)
+    parser.add_argument("--pr", type=int)
+    parser.add_argument("--previous", type=int)
+    parser.add_argument("--parent", type=Path)
     args = parser.parse_args()
+    parent = load(args.parent) if args.parent else None
+    if args.preview == "current":
+        if args.previous is None or not isinstance(parent, dict):
+            raise PlanError("Missing parent plan")
+    elif args.previous is not None or args.parent:
+        raise PlanError("Unexpected parent plan")
     plan = json.load(sys.stdin, parse_float=Decimal)
     text = render(
         plan,
         args.head,
         cli=args.cli.read_text() if args.cli else "",
+        preview=args.preview,
+        pr=args.pr,
+        stack=load(args.stack),
+        previous=args.previous,
+        parent=parent,
     )
     print(text)
 

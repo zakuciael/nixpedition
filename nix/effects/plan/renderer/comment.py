@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 
 from changes import PlanError, parse
 from hcl import review
+from layer import compare
 
 # Reserve space for the artifact digest and NixBot marker.
 LIMIT = 59800
@@ -75,16 +76,34 @@ def sections(reviews):
         yield f"{tag}\n<summary><strong>{title} ({len(rows)})</strong>{warning}</summary>\n\n{body}\n\n</details>"
 
 
-def render(plan, head, cli=""):
+def render(plan, head, cli="", preview="", pr=None, stack=None, previous=None, parent=None):
     items = parse(plan)
+    if parent is not None:
+        items = list(compare(plan, items, parent))
     rows = [review(item) for item in items if item["action"]]
-    if not rows:
+    if preview:
+        if preview == "current":
+            against = f"#{previous}" if previous else "`main`"
+            scope = f"Only #{pr}, compared with {against}"
+        else:
+            scope = f"From `main` through #{pr}"
+        text = (
+            f"### 🔎 Global Terranix preview\n\n{scope} at `{head[:8]}`.\n\n"
+            "> [!NOTE]\n> This preview is not saved for deployment. The deployed changes may differ."
+        )
+        if not rows:
+            text += "\n\n**No infrastructure changes in this preview.**"
+    elif stack and stack.get("number"):
+        layers = " → ".join(f"#{layer['number']}" for layer in stack["layers"])
+        title = "🛠️ Global Terranix stack plan" if rows else "✅ No global infrastructure changes"
+        text = f"### {title}\n\nFull stack at `{head[:8]}` · {layers}"
+    elif not rows:
         return f"### ✅ No global infrastructure changes\n\nTerranix plan for `{head[:8]}`."
     else:
         text = f"### 🛠️ Global Terranix plan for `{head}`"
     if rows:
         text += "\n\n---\n\n" + "\n\n".join([summary(items), *sections(rows)])
-    if cli:
+    if rows and previous is None and cli:
         section = (
             "\n\n---\n\n<details>\n<summary><strong>Terraform output</strong></summary>\n\n"
             + code(cli.rstrip("\n"), block=True)
