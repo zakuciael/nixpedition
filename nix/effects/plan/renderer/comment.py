@@ -75,7 +75,7 @@ def sections(reviews):
         yield f"{tag}\n<summary><strong>{title} ({len(rows)})</strong>{warning}</summary>\n\n{body}\n\n</details>"
 
 
-def render(plan, head):
+def render(plan, head, cli=""):
     items = parse(plan)
     rows = [review(item) for item in items if item["action"]]
     if not rows:
@@ -84,6 +84,17 @@ def render(plan, head):
         text = f"### 🛠️ Global Terranix plan for `{head}`"
     if rows:
         text += "\n\n---\n\n" + "\n\n".join([summary(items), *sections(rows)])
+    if cli:
+        section = (
+            "\n\n---\n\n<details>\n<summary><strong>Terraform output</strong></summary>\n\n"
+            + code(cli.rstrip("\n"), block=True)
+            + "\n\n</details>"
+        )
+        text += (
+            section
+            if len(text) + len(section) <= LIMIT
+            else "\n\nTerraform output omitted to fit the comment limit."
+        )
     if len(text) > LIMIT:
         raise PlanError("Plan exceeds the comment limit")
     return text

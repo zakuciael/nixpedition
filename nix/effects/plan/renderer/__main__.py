@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 from decimal import Decimal
+from pathlib import Path
 
 from changes import PlanError
 from comment import render
@@ -12,11 +13,13 @@ from comment import render
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--head", required=True)
+    parser.add_argument("--cli", type=Path)
     args = parser.parse_args()
     plan = json.load(sys.stdin, parse_float=Decimal)
     text = render(
         plan,
         args.head,
+        cli=args.cli.read_text() if args.cli else "",
     )
     print(text)
 

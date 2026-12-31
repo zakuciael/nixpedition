@@ -53,6 +53,23 @@
         {"format_version":"1.2","errored":false,"planned_values":{},
          "resource_changes":[{"change":{"actions":["no-op"]}}],"output_changes":{"x":{"actions":["no-op"]}}}
         JSON
+        # Use the actual CLI transcript. Ensure that no second filter changes its contents.
+        export HOME="$TMPDIR" CHECKPOINT_DISABLE=1
+        tofu=${pkgs.lib.getExe pkgs.opentofu}
+        cat > main.tf.json <<'JSON'
+        {"resource":{"terraform_data":{"demo":{"input":{
+          "apiKey":"public-example","nested":["''${sensitive(\"private-masked\")}"]
+        }}}}}
+        JSON
+        "$tofu" init -input=false >/dev/null
+        "$tofu" plan -input=false -out=plan >/dev/null
+        "$tofu" show -no-color plan > cli
+        "$tofu" show -json plan | render --cli cli > rendered
+        grep -E '\+ apiKey += "public-example"' rendered
+        grep -F '(sensitive value)' rendered
+        if grep -Fq 'private-' rendered; then exit 1; fi
+        sed -n '/Terraform output<\/strong>/,$p' rendered | sed '1,3d; /^```$/,$d' > captured
+        cmp cli captured
         touch "$out"
       '';
     };
