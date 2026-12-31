@@ -3,12 +3,14 @@
 import json
 import re
 
+from locations import location, paths
+
 # Keep the same headroom for NixBot metadata as the plan renderer.
 COMMENT_LIMIT = 59800
 HEADINGS = {"init": "initialization", "build": "build", "plan": "plan", "review": "plan"}
 
 
-def public(text, vocabulary):
+def public(text, vocabulary, names=()):
     # No raw interpolation. Check the entire sentence against compiler literals.
     # %q may name a verified symbol. %s may join two public message fragments.
     if (
@@ -23,7 +25,7 @@ def public(text, vocabulary):
 
     def symbol(match):
         name = match[1]
-        return "%q" if name in vocabulary else match[0]
+        return "%q" if name in vocabulary or name in names else match[0]
 
     normalized = re.sub(r'"([\w-]+)"', symbol, text)
     if normalized in vocabulary:
@@ -54,7 +56,23 @@ def prose(text):
     return re.sub(r'"([\w.-]+)"', r"`\1`", text)
 
 
-def diagnostic(stage, summary=None, detail=None):
+def declarations(sources):
+    rows = ["| Attribute | Source |", "| --- | --- |"]
+    for source, attr, _ in sources:
+        rows.append(f"| `{attr}` | {source} |")
+    code = "\n".join(snippet for _, _, snippet in sources)
+    if "\n" not in code:
+        code = code.lstrip()
+    # A Nix string can contain Markdown, including closing code fences.
+    longest = max((len(run) for run in re.findall(r"`+", code)), default=0)
+    fence = "`" * max(3, longest + 1)
+    body = f"{fence}nix\n{code}\n{fence}"
+    return "\n".join(rows) + (
+        f"\n\n<details>\n<summary>View Nix declaration</summary>\n\n{body}\n\n</details>"
+    )
+
+
+def diagnostic(stage, summary=None, detail=None, sources=()):
     if not summary:
         summary = "No public diagnostic available"
         detail = "The operation failed without a verified error description."
@@ -63,7 +81,9 @@ def diagnostic(stage, summary=None, detail=None):
     elif not detail:
         detail = "Additional details were withheld to protect private values."
     heading = prose(summary).rstrip(".")
-    return f"**{heading}**\n\n{prose(detail)}"
+    if not sources:
+        return f"**{heading}**\n\n{prose(detail)}"
+    return f"#### {heading}\n\n{prose(detail)}\n\n{declarations(sources)}"
 
 
 def configuration_failure(stage, config, errors, vocabulary):
@@ -106,7 +126,7 @@ def configuration_failure(stage, config, errors, vocabulary):
     return intro + "\n\n" + ("\n".join(items) or "Check the generated file for JSON syntax errors.")
 
 
-def render(stage, revision, config, vocabulary, events, preview=""):
+def render(stage, revision, config, records, root, vocabulary, events, preview=""):
     if not re.fullmatch("[0-9a-f]{40}", revision):
         raise ValueError("Invalid revision")
     errors = [
@@ -143,9 +163,22 @@ def render(stage, revision, config, vocabulary, events, preview=""):
     for error in sorted(
         errors, key=lambda e: (e.get("range") or {}).get("start", {}).get("byte", -1)
     ):
+        sources = []
+        names = set()
+        for path in paths(config, error.get("range")):
+            item = location(path, records, root, revision)
+            if item:
+                sources.append(item)
+                names.update(path)
+                # Arbitrary source text must not authorize more diagnostic values.
+                ref = re.fullmatch(
+                    r'[\w.-]+ = lib\.tf\.ref "var\.([\w-]+)[\w.-]*(?:\[\d+\])?";', item[2].lstrip()
+                )
+                if ref:
+                    names.add(ref[1])
         summary = public(error.get("summary"), vocabulary)
-        detail = public(error.get("detail"), vocabulary) if summary else None
-        blocks.append(diagnostic(stage, summary, detail))
+        detail = public(error.get("detail"), vocabulary, names) if summary else None
+        blocks.append(diagnostic(stage, summary, detail, sources))
     if not blocks:
         blocks.append(diagnostic(stage))
 

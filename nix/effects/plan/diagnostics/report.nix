@@ -2,7 +2,11 @@
   hci-effects =
     { config, pkgs, ... }:
     let
-      python = pkgs.python3;
+      python = pkgs.python3.withPackages (p: [
+        p.tree-sitter
+        p.tree-sitter-json
+        p.tree-sitter-grammars.tree-sitter-nix
+      ]);
       inherit (pkgs) opentofu;
       # Only public compiler source, never output captured from a PR.
       vocabulary = pkgs.runCommand "terranix-diagnostic-vocabulary.json" { } ''
@@ -25,6 +29,11 @@
             CHECKPOINT_DISABLE=1 ${pkgs.lib.getExe pkgs.opentofu} -chdir="$runDir" init \
               -json -input=false -backend=false -get=false -plugin-dir="$runDir/empty" \
               > "$runDir/diagnostics" 2>/dev/null || true
+          fi
+
+          if [[ -s $runDir/diagnostics && $stage != review ]]; then
+            nix eval --no-update-lock-file --json "$tfConfig" --apply 'tf: tf._meta.collectSourceLocations tf.config' \
+              > "$runDir/locations" 2>/dev/null || echo '[]' > "$runDir/locations"
           fi
 
           ${python}/bin/python -B ${./.}/failure.py "$stage" "$revision" "$runDir" ${vocabulary} "$preview" \

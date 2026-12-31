@@ -22,7 +22,7 @@ def diagnostics(output):
     return events
 
 
-def failure_comment(stage, head, directory, words, preview):
+def failure_comment(stage, head, directory, root, words, preview):
     try:
         events = diagnostics((directory / "diagnostics").read_text(errors="replace"))
         # The offline init probe has no providers. Its installation errors do
@@ -37,20 +37,24 @@ def failure_comment(stage, head, directory, words, preview):
                 stage = "init"
 
         config = directory / "config.tf.json"
+        locations = directory / "locations"
+        records = json.loads(locations.read_text()) if locations.exists() else []
         return render(
             stage,
             head,
             config.read_bytes() if config.exists() else None,
+            {tuple(r["path"]): r["positions"] for r in records},
+            root,
             words,
             events,
             preview,
         )
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         # A corrupt diagnostic must never expose unfiltered stderr.
-        return render(stage, head, None, words, [], preview)
+        return render(stage, head, None, {}, root, words, [], preview)
 
 
 if __name__ == "__main__":
     _, stage, head, directory, vocabulary, preview = sys.argv
     words = set(json.loads(Path(vocabulary).read_text()))
-    sys.stdout.write(failure_comment(stage, head, Path(directory), words, preview))
+    sys.stdout.write(failure_comment(stage, head, Path(directory), Path.cwd(), words, preview))
