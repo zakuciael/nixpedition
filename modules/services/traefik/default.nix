@@ -13,8 +13,6 @@
     }:
     let
       inherit (lib)
-        concatMapStringsSep
-        escapeShellArg
         mkDefault
         optionalAttrs
         mapAttrs'
@@ -23,7 +21,6 @@
         ;
 
       dynamicDir = "/var/lib/traefik/dynamic";
-      linkName = name: "_nixos-${name}.yml";
 
       format = pkgs.formats.json { };
       cfg = config.services.traefik;
@@ -95,7 +92,9 @@
             mode = "0700";
           };
 
-          "${dynamicDir}".d = {
+          # Reserve this directory for generated routes. D removes unmanaged
+          # entries but preserves the L+ links so Traefik keeps serving them.
+          "${dynamicDir}".D = {
             inherit (cfg) group;
             user = "traefik";
             mode = "0700";
@@ -105,7 +104,7 @@
           cfg.dynamicFiles
           |> mapAttrs' (
             name: value: {
-              name = "${dynamicDir}/${linkName name}";
+              name = "${dynamicDir}/_nixos-${name}.yml";
               value = {
                 "L+" = {
                   mode = "0444";
@@ -115,22 +114,6 @@
             }
           )
         );
-
-        # Traefik can reload an empty directory between tmpfiles removal and
-        # creation. Leave current links in place for L+ to update atomically.
-        system.activationScripts.pruneTraefikLinks.text =
-          let
-            escapeGlob = lib.escape (lib.stringToCharacters "\\*?[");
-            keepLinks =
-              cfg.dynamicFiles
-              |> builtins.attrNames
-              |> concatMapStringsSep " " (name: "! -name ${linkName name |> escapeGlob |> escapeShellArg}");
-          in
-          ''
-            if [[ -d ${dynamicDir} ]]; then
-              find ${dynamicDir} -maxdepth 1 -type l -name '${linkName "*"}' ${keepLinks} -delete
-            fi
-          '';
 
         # Custom traefik config when running inside a VM
         virtualisation.vmVariant = {
