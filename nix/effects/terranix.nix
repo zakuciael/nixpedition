@@ -1,0 +1,63 @@
+{
+  # The PR job reads this manifest from the reviewed checkout. Apply uses
+  # the same derivation from the merged configuration.
+  perSystem =
+    { config, pkgs, ... }:
+    let
+      tfCfg = config.terranix.terranixConfigurations.nixpedition;
+    in
+    {
+      checks.terranix-plan-inputs = pkgs.writeText "terranix-plan-inputs.json" (
+        builtins.toJSON {
+          inherit (tfCfg) workdir;
+          inherit (tfCfg.result) terraformConfiguration;
+          executable = pkgs.lib.getExe tfCfg.result.terraformWrapper;
+        }
+      );
+    };
+
+  hci-effects =
+    { lib, ... }:
+    let
+      # Each script has one owner. The jobs determine execution order.
+      internalString = lib.mkOption {
+        type = lib.types.str;
+        internal = true;
+      };
+    in
+    {
+      options.terranix = {
+        marker = internalString;
+        setup = internalString;
+        prepare = internalString;
+      };
+
+      config.terranix = {
+        marker = "terranix-plan";
+
+        # Run in a clean checkout and discard plaintext on every exit.
+        setup = /* bash */ ''
+          set -eo pipefail
+          umask 077
+          planDir=$(mktemp -d)
+          trap 'rm -rf "$planDir"' EXIT
+          repo=$HERCULES_CI_PROJECT_PATH
+          test "$repo" = zakuciael/nixpedition
+          changes=$(git status --porcelain)
+          test -z "$changes"
+          rev=$(git rev-parse HEAD)
+          tree=$(git rev-parse 'HEAD^{tree}')
+          export TF_WORKSPACE=default
+        '';
+
+        prepare = /* bash */ ''
+          tofu=$(jq -er .executable "$inputs")
+          workdir=$(jq -er .workdir "$inputs")
+          config=$(jq -er .terraformConfiguration "$inputs")
+          mkdir -p "$(dirname "$workdir")"
+          mkdir "$workdir"
+          ln -s "$config" "$workdir/config.tf.json"
+        '';
+      };
+    };
+}
