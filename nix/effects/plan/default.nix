@@ -22,6 +22,9 @@
           checkout = true;
           inputs = [
             inputs.clan-core.packages.${system}.clan-cli
+            pkgs.gnutar
+            pkgs.gzip
+            pkgs.age
             pkgs.git
             pkgs.gh
             pkgs.nix
@@ -44,6 +47,7 @@
               .pullRequest | .isFork == false and .headRev == $rev and
               (.author.permission == "write" or .author.permission == "admin")
             ' "$NIXBOT_EVENT_JSON" >/dev/null
+            ${config.terranix.storage}
             built=$(jq -er .build.rev "$NIXBOT_EVENT_JSON")
             test "$(git rev-parse "$built^{tree}")" = "$tree"
             git merge-base --is-ancestor "$base" "$head"
@@ -63,6 +67,8 @@
               printf 'Global Terranix plan failed for %s. Wait for a successful plan before merging.\n' "$head" |
                 nixbot-pr-comment --replace-marker ${config.terranix.marker} ||
                 echo "Could not publish the Terranix failure comment." >&2
+              : > "$planDir/invalid"
+              putStateFile "terranix-$pr.age" "$planDir/invalid"
               exit 1
             }
             inputs="$planDir/inputs"
@@ -75,13 +81,12 @@
               >/dev/null 2>/dev/null || failPlan init
             "$tofu" plan -input=false -out="$planDir/plan" \
               >/dev/null 2>/dev/null || failPlan plan
-            # GitHub colors the HCL fence and cannot render ANSI sequences.
-            "$tofu" show -no-color "$planDir/plan" > "$planDir/cli" 2>/dev/null || failPlan review
-            "$tofu" show -json "$planDir/plan" 2>/dev/null |
-              ${pkgs.python3}/bin/python -I -B ${./renderer} --head "$head" --cli "$planDir/cli" \
-                > "$planDir/summary" 2>/dev/null || failPlan review
-            checkPullRequest
-            nixbot-pr-comment --replace-marker ${config.terranix.marker} < "$planDir/summary"
+            runDir=$planDir
+            echo "$tree" > "$planDir/trees"
+            jq -nc --argjson number "$pr" --arg head "$head" \
+              '{number:null,layers:[{number:$number,head:$head}]}' > "$planDir/stack"
+            "$tofu" show -json "$runDir/plan" > "$runDir/snapshot" 2>/dev/null || failPlan review
+            ${config.terranix.plan.publish}
           '';
         };
       };

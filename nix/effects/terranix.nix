@@ -30,6 +30,9 @@
         marker = internalString;
         setup = internalString;
         prepare = internalString;
+        runtime = internalString;
+        storage = internalString;
+        plan.publish = internalString;
       };
 
       config.terranix = {
@@ -57,6 +60,27 @@
           mkdir -p "$(dirname "$workdir")"
           mkdir "$workdir"
           ln -s "$config" "$workdir/config.tf.json"
+        '';
+
+        # OpenTofu must see the exact inputs used for planning in a fresh checkout.
+        runtime = /* bash */ ''
+          {
+            printf '%s\n' "$TF_WORKSPACE"
+            sha256sum < "$inputs"
+            sha256sum < "$config"
+            sha256sum < "$workdir/.terraform.lock.hcl"
+          } > "$planDir/runtime"
+        '';
+
+        # Bind the encrypted plan to the exact public review.
+        storage = /* bash */ ''
+          digest() {
+            {
+              printf '%s\n' "$repo" "$1"
+              sha256sum < "$2/plan.age"
+              sha256sum < "$2/summary"
+            } | sha256sum | cut -d' ' -f1
+          }
         '';
       };
     };
