@@ -1,4 +1,9 @@
 { inputs, ... }:
+let
+  pullRequest = {
+    permission = "write";
+  };
+in
 {
   hci-effects =
     {
@@ -10,10 +15,10 @@
     }:
     {
       jobs.terranix-plan = {
-        on.pull_request = {
-          branches = [ "main" ];
-          permission = "write";
-          status = "succeeded";
+        on = {
+          pull_request = pullRequest // {
+            status = "succeeded";
+          };
         };
 
         effect = hci-effects.mkEffect {
@@ -33,6 +38,7 @@
           CLAN_NO_COMMIT = "1";
           secretsMap = {
             age = "ci-age-key";
+            git-author = "git-author";
             github.type = "GitToken";
           };
 
@@ -40,27 +46,26 @@
             ${config.terranix.setup}
             pr=$NIXBOT_PR_NUMBER
             head=$NIXBOT_PR_HEAD
+            test "$head" = "$rev"
             base=${config.repo.rev}
-            # The event filter accepts the actor OR the author. A maintainer
-            # labelling an untrusted PR must never give its code the CI key.
-            jq -e --arg rev "$rev" '
-              .pullRequest | .isFork == false and .headRev == $rev and
+            # NixBot checks only the commenter for commands. A trusted actor
+            # must never give an untrusted PR access to the CI key.
+            jq -e --arg rev "$rev" '.pullRequest.headRev == $rev' "$NIXBOT_EVENT_JSON" >/dev/null
+            if ! jq -e '
+              .pullRequest | .isFork == false and
               (.author.permission == "write" or .author.permission == "admin")
-            ' "$NIXBOT_EVENT_JSON" >/dev/null
+            ' "$NIXBOT_EVENT_JSON" >/dev/null; then
+              exit 1
+            fi
             ${config.terranix.storage}
-            built=$(jq -er .build.rev "$NIXBOT_EVENT_JSON")
-            test "$(git rev-parse "$built^{tree}")" = "$tree"
-            git merge-base --is-ancestor "$base" "$head"
-            checkPullRequest() {
-              GH_TOKEN=$(readSecretString github .token) gh api "repos/$repo/pulls/$pr" |
-                jq -e --arg repo "$repo" --arg head "$head" --arg base "$base" '
-                  .state == "open" and .head.repo.full_name == $repo and
-                  .head.sha == $head and .base.sha == $base and .base.ref == "main"
-                ' >/dev/null
-            }
-            checkPullRequest
+            if [[ $NIXBOT_EVENT_KIND != comment ]]; then
+              built=$(jq -er .build.rev "$NIXBOT_EVENT_JSON")
+              test "$(git rev-parse "$built^{tree}")" = "$(git rev-parse 'HEAD^{tree}')"
+            fi
+            ${config.terranix.plan.stack}
+            ${config.terranix.plan.check}
+            if [[ $NIXBOT_EVENT_KIND == pull_request ]]; then startPlanCheck; fi
 
-            flake="git+file://$PWD?ref=HEAD&rev=$head"
             failPlan() {
               echo "Terranix $1 failed." >&2
               checkPullRequest
@@ -71,22 +76,10 @@
               putStateFile "terranix-$pr.age" "$planDir/invalid"
               exit 1
             }
-            inputs="$planDir/inputs"
-            nix build --no-update-lock-file --out-link "$inputs" \
-              "$flake#checks.${system}.terranix-plan-inputs" >/dev/null 2>&1 || failPlan build
-
-            writeAgeKey
-            ${config.terranix.prepare}
-            "$tofu" init -input=false -lockfile=readonly \
-              >/dev/null 2>/dev/null || failPlan init
-            "$tofu" plan -input=false -out="$planDir/plan" \
-              >/dev/null 2>/dev/null || failPlan plan
-            runDir=$planDir
-            echo "$tree" > "$planDir/trees"
-            jq -nc --argjson number "$pr" --arg head "$head" \
-              '{number:null,layers:[{number:$number,head:$head}]}' > "$planDir/stack"
-            "$tofu" show -json "$runDir/plan" > "$runDir/snapshot" 2>/dev/null || failPlan review
+            ${config.terranix.plan.generate}
             ${config.terranix.plan.publish}
+            finishPlanCheck success "The encrypted plan is saved and its review is posted."
+            trap 'rm -rf "$planDir"' EXIT
           '';
         };
       };

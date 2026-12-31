@@ -17,7 +17,7 @@
     };
 
   hci-effects =
-    { lib, ... }:
+    { lib, config, ... }:
     let
       # Each script has one owner. The jobs determine execution order.
       internalString = lib.mkOption {
@@ -32,7 +32,12 @@
         prepare = internalString;
         runtime = internalString;
         storage = internalString;
-        plan.publish = internalString;
+        plan = {
+          stack = internalString;
+          generate = internalString;
+          check = internalString;
+          publish = internalString;
+        };
       };
 
       config.terranix = {
@@ -49,7 +54,6 @@
           changes=$(git status --porcelain)
           test -z "$changes"
           rev=$(git rev-parse HEAD)
-          tree=$(git rev-parse 'HEAD^{tree}')
           export TF_WORKSPACE=default
         '';
 
@@ -72,14 +76,26 @@
           } > "$planDir/runtime"
         '';
 
-        # Bind the encrypted plan to the exact public review.
+        # Authenticate the whole encrypted bundle and its public comment before
+        # opening any member. A command response has a different NixBot marker.
         storage = /* bash */ ''
+          api() {
+            GH_TOKEN=$(readSecretString github .token) gh api -H "X-GitHub-Api-Version: 2026-03-10" "$@"
+          }
+
           digest() {
             {
               printf '%s\n' "$repo" "$1"
               sha256sum < "$2/plan.age"
               sha256sum < "$2/summary"
             } | sha256sum | cut -d' ' -f1
+          }
+
+          planComments() {
+            api --paginate --slurp "repos/$repo/issues/$1/comments?per_page=100" |
+              jq -e --arg bot "$(readSecretString git-author .username)" '
+                [.[][] | select(.user.login == $bot and .user.type == "Bot" and
+                  (.body | endswith("<!-- nixbot:${config.terranix.marker} -->")))]'
           }
         '';
       };
