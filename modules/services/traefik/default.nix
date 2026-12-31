@@ -92,12 +92,13 @@
             mode = "0700";
           };
 
-          "${dynamicDir}".d = {
+          # Reserve this directory for generated routes. D removes unmanaged
+          # entries but preserves the L+ links so Traefik keeps serving them.
+          "${dynamicDir}".D = {
             inherit (cfg) group;
             user = "traefik";
             mode = "0700";
           };
-          "${dynamicDir}/_nixos-*".r = { };
         }
         // (
           cfg.dynamicFiles
