@@ -1,6 +1,18 @@
 {
   hci-effects = { config, ... }: {
     terranix.plan.stack = /* bash */ ''
+      preview=
+      if [[ $NIXBOT_EVENT_KIND == comment ]]; then
+        case ''${NIXBOT_COMMAND_ARGS:-} in
+          full|current) preview=$NIXBOT_COMMAND_ARGS ;;
+          *)
+            # shellcheck disable=SC2016 # Literal Markdown code spans.
+            echo 'Use `/plan full` for changes from `main` through this PR or `/plan current` for this PR alone.' |
+              nixbot-pr-comment --replace-marker terranix-plan-help
+            exit 0 ;;
+        esac
+      fi
+
       currentStack() {
         local id
         api "repos/$repo/pulls/$pr" > "$planDir/request" || return 1
@@ -11,15 +23,26 @@
           api "repos/$repo/stacks/$id" > "$planDir/response" || return 1
         fi
         jq -ce --arg repo "$repo" --arg head "$head" --arg base "$base" \
-          --argjson number "$pr" --arg preview "" --slurpfile response "$planDir/response" \
+          --argjson number "$pr" --arg preview "$preview" --slurpfile response "$planDir/response" \
           -f ${./stack.jq} "$planDir/request"
       }
 
+      unavailable() {
+        # Do not overwrite a newer revision's preview with a stale event.
+        if [[ -n $preview ]] && jq -e --arg head "$head" '.state == "open" and .head.sha == $head' "$planDir/request" >/dev/null; then
+          # shellcheck disable=SC2016 # Literal Markdown code spans.
+          printf 'Terranix preview unavailable for `%.8s`. %s\n' "$head" "$1" |
+            nixbot-pr-comment --replace-marker "terranix-preview-$preview"
+        fi
+        exit 1
+      }
+
       checkPullRequest() {
-        currentStack | cmp -s - "$planDir/stack"
+        currentStack | cmp -s - "$planDir/stack" || unavailable "The stack changed. Retry the command."
       }
 
       currentStack > "$planDir/stack" || {
+        if [[ -n $preview ]]; then unavailable "Check that this PR targets main or belongs to an up-to-date native stack on main."; fi
         jq -e '.stack == null and .base.ref != "main"' "$planDir/request" >/dev/null && exit 0
         exit 1
       }
@@ -53,7 +76,8 @@
       # whose branches have diverged cannot represent the cumulative checkout.
       previous=$base
       while read -r layer; do
-        git merge-base --is-ancestor "$previous" "$layer"
+        git merge-base --is-ancestor "$previous" "$layer" ||
+          unavailable "Rebase the PR and its parent branches onto main, then retry."
         git rev-parse "$layer^{tree}"
         previous=$layer
       done < <(jq -r '.layers[].head' "$planDir/stack") > "$planDir/trees"

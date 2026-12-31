@@ -1,10 +1,22 @@
 {
   hci-effects = { config, pkgs, ... }: {
     terranix.plan.publish = /* bash */ ''
-      "$tofu" show -no-color "$runDir/plan" > "$runDir/cli" 2>/dev/null || failPlan review
+      if [[ $preview == current ]]; then
+        comparison=(--previous "$parent" --parent "$planDir/$parentHead/snapshot")
+      else
+        "$tofu" show -no-color "$runDir/plan" > "$runDir/cli" 2>/dev/null || failPlan review
+        comparison=(--cli "$runDir/cli")
+      fi
+
       ${pkgs.python3}/bin/python -I -B ${./renderer} --head "$head" \
-        --stack "$planDir/stack" --cli "$runDir/cli" \
-        < "$runDir/snapshot" > "$planDir/summary" 2>/dev/null || failPlan review
+        --pr "$pr" --preview "$preview" --stack "$planDir/stack" "''${comparison[@]}" \
+        < "$runDir/snapshot" > "$planDir/summary" 2>"$runDir/diagnostics" || failPlan review
+
+      if [[ -n $preview ]]; then
+        checkPullRequest
+        nixbot-pr-comment --replace-marker "terranix-preview-$preview" < "$planDir/summary"
+        exit 0
+      fi
 
       ${config.terranix.runtime}
       echo "$base" > "$planDir/base"

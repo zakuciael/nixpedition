@@ -16,6 +16,9 @@ in
     {
       jobs.terranix-plan = {
         on = {
+          comment = pullRequest // {
+            commands = [ "plan" ];
+          };
           pull_request = pullRequest // {
             status = "succeeded";
           };
@@ -55,6 +58,10 @@ in
               .pullRequest | .isFork == false and
               (.author.permission == "write" or .author.permission == "admin")
             ' "$NIXBOT_EVENT_JSON" >/dev/null; then
+              if [[ $NIXBOT_EVENT_KIND == comment ]]; then
+                echo 'Terranix previews require a PR from this repository and an author with write access.' |
+                  nixbot-pr-comment --replace-marker terranix-plan-help
+              fi
               exit 1
             fi
             ${config.terranix.storage}
@@ -69,6 +76,11 @@ in
             failPlan() {
               echo "Terranix $1 failed." >&2
               checkPullRequest
+              if [[ -n $preview ]]; then
+                echo "Terranix preview failed. The saved plan is unchanged." |
+                  nixbot-pr-comment --replace-marker "terranix-preview-$preview"
+                exit 1
+              fi
               printf 'Global Terranix plan failed for %s. Wait for a successful plan before merging.\n' "$head" |
                 nixbot-pr-comment --replace-marker ${config.terranix.marker} ||
                 echo "Could not publish the Terranix failure comment." >&2
