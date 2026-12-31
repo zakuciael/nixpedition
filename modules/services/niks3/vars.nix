@@ -16,6 +16,8 @@
             port.secret = false;
             domain.secret = false;
             cacheDomain.secret = false;
+            "nixbot.issuer".secret = false;
+            "nixbot.pinRepositories".secret = false;
             "s3.bucket_name".secret = false;
             "s3.endpoint".secret = false;
           };
@@ -33,6 +35,16 @@
             };
             cacheDomain = {
               description = "Public binary-cache read domain (e.g. cache.example.com)";
+              persist = true;
+              type = "line";
+            };
+            "nixbot.issuer" = {
+              description = "NixBot OIDC issuer URL";
+              persist = true;
+              type = "line";
+            };
+            "nixbot.pinRepositories" = {
+              description = "GitHub repos allowed to pin deployments (owner/repo, owner/repo)";
               persist = true;
               type = "line";
             };
