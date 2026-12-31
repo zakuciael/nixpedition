@@ -42,10 +42,12 @@
             git diff --quiet HEAD -- || unavailable "$failure"
           fi
           flake="git+file://$PWD?ref=HEAD&rev=$revision"
+          tfConfig="$flake#allSystems.${system}.terranix.terranixConfigurations.nixpedition.result.terraformConfiguration"
           inputs="$runDir/inputs"
           : > "$runDir/diagnostics"
           nix build --no-update-lock-file --out-link "$inputs" \
             "$flake#checks.${system}.terranix-plan-inputs" >/dev/null 2>&1 || failPlan build
+          if [[ $NIXBOT_EVENT_KIND == build_finished ]]; then exit 0; fi
 
           if [[ $revision == "''${revisions[0]}" ]]; then writeAgeKey; fi
           ${config.terranix.prepare}

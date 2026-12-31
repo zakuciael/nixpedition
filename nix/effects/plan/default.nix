@@ -22,6 +22,10 @@ in
           pull_request = pullRequest // {
             status = "succeeded";
           };
+          # NixBot only delivers pull_request for green builds.
+          build_finished = pullRequest // {
+            status = "failed";
+          };
         };
 
         effect = hci-effects.mkEffect {
@@ -46,6 +50,8 @@ in
           };
 
           effectScript = /* bash */ ''
+            # Failed branch builds have no pull request.
+            if [[ -z ''${NIXBOT_PR_NUMBER:-} ]]; then exit 0; fi
             ${config.terranix.setup}
             pr=$NIXBOT_PR_NUMBER
             head=$NIXBOT_PR_HEAD
@@ -73,21 +79,7 @@ in
             ${config.terranix.plan.check}
             if [[ $NIXBOT_EVENT_KIND == pull_request ]]; then startPlanCheck; fi
 
-            failPlan() {
-              echo "Terranix $1 failed." >&2
-              checkPullRequest
-              if [[ -n $preview ]]; then
-                echo "Terranix preview failed. The saved plan is unchanged." |
-                  nixbot-pr-comment --replace-marker "terranix-preview-$preview"
-                exit 1
-              fi
-              printf 'Global Terranix plan failed for %s. Wait for a successful plan before merging.\n' "$head" |
-                nixbot-pr-comment --replace-marker ${config.terranix.marker} ||
-                echo "Could not publish the Terranix failure comment." >&2
-              : > "$planDir/invalid"
-              putStateFile "terranix-$pr.age" "$planDir/invalid"
-              exit 1
-            }
+            ${config.terranix.plan.report}
             ${config.terranix.plan.generate}
             ${config.terranix.plan.publish}
             finishPlanCheck success "The encrypted plan is saved and its review is posted."

@@ -36,6 +36,7 @@
           stack = internalString;
           generate = internalString;
           check = internalString;
+          report = internalString;
           publish = internalString;
         };
       };
