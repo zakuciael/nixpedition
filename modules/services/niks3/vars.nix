@@ -16,6 +16,7 @@
             port.secret = false;
             domain.secret = false;
             cacheDomain.secret = false;
+            "github.repositoryOwners".secret = false;
             "nixbot.issuer".secret = false;
             "nixbot.pinRepositories".secret = false;
             "s3.bucket_name".secret = false;
@@ -35,6 +36,11 @@
             };
             cacheDomain = {
               description = "Public binary-cache read domain (e.g. cache.example.com)";
+              persist = true;
+              type = "line";
+            };
+            "github.repositoryOwners" = {
+              description = "Repo owners allowed to upload via GitHub Actions (owner, owner)";
               persist = true;
               type = "line";
             };

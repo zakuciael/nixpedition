@@ -20,12 +20,16 @@
       inherit (host.constants.services.niks3)
         domain
         cacheDomain
+        github
         nixbot
         port
         s3
         ;
 
       audience = config.services.niks3.serverUrl;
+      # Niks3 treats claim values and pin names as glob patterns.
+      githubOwnerPattern = "[A-Za-z0-9-]+";
+
       # NixBot strips trailing slashes before it sets the token's issuer.
       issuer = nixbot.issuer |> builtins.match "(.*[^/])/*" |> builtins.head;
     in
@@ -130,10 +134,16 @@
           github = {
             inherit audience;
             issuer = "https://token.actions.githubusercontent.com";
-            boundClaims.repository_owner = [
-              "zakuciael"
-              "Wittano"
-            ];
+            boundClaims.repository_owner =
+              github.repositoryOwners
+              |> lib.toList
+              |> map (
+                owner:
+                assert lib.assertMsg (
+                  builtins.match githubOwnerPattern owner != null
+                ) "Expected an exact GitHub owner in github.repositoryOwners";
+                owner
+              );
           };
 
           nixbot = {
@@ -148,9 +158,8 @@
               |> lib.toList
               |> map (
                 repository:
-                # Niks3 treats claim values and pin names as glob patterns.
                 assert lib.assertMsg (
-                  builtins.match "[A-Za-z0-9-]+/[A-Za-z0-9._-]+" repository != null
+                  builtins.match "${githubOwnerPattern}/[A-Za-z0-9._-]+" repository != null
                 ) "Expected an exact GitHub owner/repository in nixbot.pinRepositories";
                 {
                   boundClaims = {
