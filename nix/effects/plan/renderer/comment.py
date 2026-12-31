@@ -96,11 +96,18 @@ def render(plan, head, cli="", preview="", pr=None, stack=None, previous=None, p
     elif stack and stack.get("number"):
         layers = " → ".join(f"#{layer['number']}" for layer in stack["layers"])
         title = "🛠️ Global Terranix stack plan" if rows else "✅ No global infrastructure changes"
-        text = f"### {title}\n\nFull stack at `{head[:8]}` · {layers}"
+        text = (
+            f"### {title}\n\nFull stack at `{head[:8]}` · {layers}\n\n"
+            "> [!IMPORTANT]\n> Merge the entire stack together to apply this saved plan. "
+            "A partial merge stops deployment."
+        )
     elif not rows:
         return f"### ✅ No global infrastructure changes\n\nTerranix plan for `{head[:8]}`."
     else:
-        text = f"### 🛠️ Global Terranix plan for `{head}`"
+        text = (
+            "### 🛠️ Global Terranix plan\n\n"
+            f"> [!IMPORTANT]\n> Merging approves the saved plan for `{head[:8]}`. OpenTofu applies it before deployment."
+        )
     if rows:
         text += "\n\n---\n\n" + "\n\n".join([summary(items), *sections(rows)])
     if rows and previous is None and cli:
