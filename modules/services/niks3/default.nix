@@ -20,9 +20,18 @@
       inherit (host.constants.services.niks3)
         domain
         cacheDomain
+        github
+        nixbot
         port
         s3
         ;
+
+      audience = config.services.niks3.serverUrl;
+      # Niks3 treats claim values and pin names as glob patterns.
+      githubOwnerPattern = "[A-Za-z0-9-]+";
+
+      # NixBot strips trailing slashes before it sets the token's issuer.
+      issuer = nixbot.issuer |> builtins.match "(.*[^/])/*" |> builtins.head;
     in
     {
       imports = [ inputs.niks3.nixosModules.default ];
@@ -121,14 +130,47 @@
           randomizedDelaySec = 1800;
         };
 
-        oidc.providers.github = {
-          issuer = "https://token.actions.githubusercontent.com";
-          audience = "https://${domain}";
-          boundClaims = {
-            repository_owner = [
-              "zakuciael"
-              "Wittano"
-            ];
+        oidc.providers = {
+          github = {
+            inherit audience;
+            issuer = "https://token.actions.githubusercontent.com";
+            boundClaims.repository_owner =
+              github.repositoryOwners
+              |> lib.toList
+              |> map (
+                owner:
+                assert lib.assertMsg (
+                  builtins.match githubOwnerPattern owner != null
+                ) "Expected an exact GitHub owner in github.repositoryOwners";
+                owner
+              );
+          };
+
+          nixbot = {
+            inherit audience issuer;
+            # Fetch keys on first use so niks3 can start while NixBot is down.
+            jwksUrl = "${issuer}/.well-known/jwks.json";
+
+            # build_finished also covers PRs. Each effect must check the event
+            # and the current main revision before requesting a cache token.
+            rules =
+              nixbot.pinRepositories
+              |> lib.toList
+              |> map (
+                repository:
+                assert lib.assertMsg (
+                  builtins.match "${githubOwnerPattern}/[A-Za-z0-9._-]+" repository != null
+                ) "Expected an exact GitHub owner/repository in nixbot.pinRepositories";
+                {
+                  boundClaims = {
+                    repository = [ repository ];
+                    forge = [ "github" ];
+                    event = [ "build_finished" ];
+                  };
+                  scopes = [ "write" ];
+                  pins = [ "${lib.replaceStrings [ "/" ] [ "." ] repository}.deploy.*" ];
+                }
+              );
           };
         };
       };

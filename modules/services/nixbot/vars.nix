@@ -2,6 +2,7 @@
   services.nixbot.nixos =
     {
       config,
+      host,
       pkgs,
       lib,
       ...
@@ -37,6 +38,10 @@
 
       mkEffectsSecrets = extras: sharedEffectsSecrets // extras;
 
+      dedicatedUploadToken =
+        config.services.nixbot.niks3.enable
+        && host.constants.services.nixbot.niks3.tokenRef == "nixbot-upload/token";
+
       githubEnabled = config.services.nixbot.github.enable;
       effectRepos = lib.optionalAttrs githubEnabled {
         "github:zakuciael/nixpedition" = mkEffectsSecrets {
@@ -69,6 +74,9 @@
               "eval.memory_limit"
               "build.concurrency"
               "build.systems"
+              "niks3.enable"
+              "niks3.serverUrl"
+              "niks3.tokenRef"
               "github.app_id"
               "github.oauth_id"
               "github.app_user_name"
@@ -113,6 +121,21 @@
               type = "line";
               persist = true;
             };
+            "niks3.enable" = {
+              description = "Enable Niks3 uploads (true or false)";
+              type = "line";
+              persist = true;
+            };
+            "niks3.serverUrl" = {
+              description = "Niks3 upload server URL";
+              type = "line";
+              persist = true;
+            };
+            "niks3.tokenRef" = {
+              description = "Clan secret reference (generator/file). Use nixbot-upload/token for a dedicated token";
+              type = "line";
+              persist = true;
+            };
             "github.app_id" = {
               description = "GitHub App Id for nixbot server";
               type = "line";
@@ -134,6 +157,15 @@
               persist = true;
             };
           };
+        };
+
+        nixbot-upload = mkIf dedicatedUploadToken {
+          prompts.token = {
+            description = "Niks3 API token for NixBot uploads";
+            type = "hidden";
+            persist = true;
+          };
+          files.token.secret = true;
         };
 
         "nixbot-webhook-secret" = mkIf githubEnabled {
