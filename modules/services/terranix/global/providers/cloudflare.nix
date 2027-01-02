@@ -1,10 +1,10 @@
 {
   flake.terranixModules.cloudflare =
-    { lib, utils, ... }:
+    { lib, ... }:
     {
-      secrets."cf-api-token" = { };
+      secrets.cf_api_token = { };
 
-      provider."cloudflare".api_token = utils.readSecret "cf-api-token";
+      provider."cloudflare".api_token = lib.tf.ref "var.cf_api_token";
 
       variable = {
         "cf-account-id".default = "42581ab302804a0532eb52ee78b6b18f";

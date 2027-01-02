@@ -1,26 +1,9 @@
 { inputs, self, ... }:
 {
   flake.terranixModules.secrets =
-    {
-      config,
-      lib,
-      pkgs,
-      ...
-    }:
+    { config, lib, ... }:
     let
-      inherit (lib)
-        mkOption
-        types
-        mkDefault
-        ;
-      externalSecret = pkgs.writeShellApplication {
-        name = "terranix-external-secret";
-        runtimeInputs = [ pkgs.jq ];
-        text = ''
-          secret=$(terranix-secret "$1")
-          printf '%s' "$secret" | jq -Rs '{secret: .}'
-        '';
-      };
+      inherit (lib) mkOption types;
     in
     {
       options.secrets = mkOption {
@@ -32,11 +15,13 @@
               options = {
                 secretName = mkOption {
                   type = types.str;
+                  default = lib.replaceStrings [ "_" ] [ "-" ] name;
                 };
-              };
-
-              config = {
-                secretName = mkDefault name;
+                ephemeral = mkOption {
+                  type = types.bool;
+                  default = true;
+                  description = "Omit the value from plans and state. Disable only for persistent inputs.";
+                };
               };
             }
           )
@@ -44,21 +29,20 @@
       };
 
       config = {
-        data.external =
-          config.secrets
-          |> lib.mapAttrs (
-            _: value: {
-              program = [
-                (lib.getExe externalSecret)
-                value.secretName
-              ];
-            }
-          );
+        variable = lib.mapAttrs (_: secret: {
+          type = "string";
+          sensitive = true;
+          inherit (secret) ephemeral;
+        }) config.secrets;
+
+        # Only the wrapper needs the mapping from variable names to Clan secrets.
+        _meta.secretNames = lib.mapAttrs (_: secret: secret.secretName) config.secrets;
       };
     };
 
   perSystem =
     {
+      config,
       system,
       pkgs,
       lib,
@@ -67,7 +51,9 @@
     let
       lib' = pkgs.lib.extend (import "${inputs.terranix}/core/helpers.nix" pkgs);
       workdir = "terraform/nixpedition";
-      # Both the wrapper and external data sources run in the plan workdir.
+      inherit (config.terranix.terranixConfigurations.nixpedition.result.terraformConfiguration._meta)
+        secretNames
+        ;
       # Resolve Clan's SOPS tools at build time, but read the checkout on every call.
       clanPkgs = inputs.clan-core.inputs.nixpkgs.legacyPackages.${system};
       root = workdir |> lib.path.subpath.components |> lib.concatMapStrings (_: "../");
@@ -87,13 +73,25 @@
     {
       terranix.terranixConfigurations.nixpedition = {
         inherit workdir;
-        terraformWrapper.extraRuntimeInputs = [
-          inputs.clan-core.packages.${system}.clan-cli
-          getSecret
-        ];
+        terraformWrapper = {
+          extraRuntimeInputs = [
+            inputs.clan-core.packages.${system}.clan-cli
+            getSecret
+          ];
+          # A saved plan still needs its ephemeral provider inputs at apply time.
+          prefixText = ''
+            case "''${1-}" in
+              plan|apply|destroy|refresh|import|console)
+                ${lib.concatMapAttrsStringSep "\n" (name: secret: ''
+                  TF_VAR_${name}=$(terranix-secret ${lib.escapeShellArg secret})
+                  export TF_VAR_${name}
+                '') secretNames}
+                ;;
+            esac
+          '';
+        };
         extraArgs = {
           utils = {
-            readSecret = name: "\${data.external.${name}.result.secret}";
             writeSecrets = secrets: {
               provisioner.local-exec =
                 secrets
