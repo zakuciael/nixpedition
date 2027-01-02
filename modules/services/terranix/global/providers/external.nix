@@ -1,4 +1,6 @@
 {
+  # OpenTofu init still requires this plugin while state contains data.external.
+  # Remove it after the first successful apply has retired the old secret lookups.
   perSystem.terranix.globalProviders.external = {
     namespace = "hashicorp";
     owner = "opentofu";
