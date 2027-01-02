@@ -32,6 +32,7 @@
         prepare = internalString;
         runtime = internalString;
         storage = internalString;
+        revisions = internalString;
         plan = {
           stack = internalString;
           generate = internalString;
@@ -39,10 +40,12 @@
           report = internalString;
           publish = internalString;
         };
+        apply.verify = internalString;
       };
 
       config.terranix = {
         marker = "terranix-plan";
+        revisions = "terranix-deploy";
 
         # Run in a clean checkout and discard plaintext on every exit.
         setup = /* bash */ ''
@@ -97,6 +100,24 @@
               jq -e --arg bot "$(readSecretString git-author .username)" '
                 [.[][] | select(.user.login == $bot and .user.type == "Bot" and
                   (.body | endswith("<!-- nixbot:${config.terranix.marker} -->")))]'
+          }
+
+          loadPlan() {
+            local number=$1 dest=$2
+            mkdir "$dest" || return 1
+            getStateFile "terranix-$number.age" "$dest/plan.age"
+            test -s "$dest/plan.age" || return 1
+            planComments "$number" | jq -e '
+              select(length == 1 and (.[0].updated_at | type == "string"))
+              | .[0] | {updated_at, body}
+            ' > "$dest/comment.json" || return 1
+            jq -er .body "$dest/comment.json" > "$dest/comment" || return 1
+            head -n -2 "$dest/comment" > "$dest/summary" || return 1
+            digest "$number" "$dest" > "$dest/proof" || return 1
+            test "$(tail -n 2 "$dest/comment" | head -n 1)" = "<!-- terranix-sha256:$(cat "$dest/proof") -->" || return 1
+            age -d -i "$HOME/.config/sops/age/keys.txt" "$dest/plan.age" |
+              tar -xzf - -C "$dest" plan runtime base stack trees || return 1
+            jq -e --argjson number "$number" '.layers[-1].number == $number' "$dest/stack" >/dev/null
           }
         '';
       };

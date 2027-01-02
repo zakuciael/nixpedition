@@ -2,8 +2,8 @@
 {
   hci-effects =
     {
+      config,
       lib,
-      config',
       hci-effects,
       pkgs,
       system,
@@ -62,22 +62,6 @@
             raise SystemExit("Cannot identify a unique running deployment effect")
         print(f"{repo}/effects/runs/{runs[0]}")
       '';
-
-      tfCfg = config'.terranix.terranixConfigurations.nixpedition;
-      tfBinaryName = tfCfg.result.terraformWrapper.meta.mainProgram;
-
-      terraformScript = pkgs.writeShellApplication {
-        name = "nixpedition-apply";
-        runtimeInputs = [ tfCfg.result.terraformWrapper ];
-
-        text = /* bash */ ''
-          mkdir -p ${tfCfg.workdir}
-          ln -sf ${tfCfg.result.terraformConfiguration} ${tfCfg.workdir}/config.tf.json
-
-          ${tfBinaryName} init
-          ${tfBinaryName} apply -auto-approve
-        '';
-      };
 
       deferRestarts =
         self.nixosConfigurations
@@ -172,27 +156,24 @@
 
           effect = hci-effects.mkEffect {
             name = "deploy";
+            after = [ "terranix-apply" ];
             lock = "production";
             idTokenAudiences = [ audience ];
 
             checkout = true;
             inputs = [
               inputs.clan-core.packages.${system}.clan-cli
-              terraformScript
-
               pkgs.openssh
               pkgs.git
             ];
 
             # Envs
             NIX_CONFIG = "experimental-features = nix-command flakes pipe-operators";
-            TF_INPUT = "false";
             CLAN_NO_COMMIT = "1";
 
             secretsMap = {
               "ssh" = "ci-ssh-keys";
               "age" = "ci-age-key";
-              "git-author" = "git-author";
             };
 
             getStateScript = ''
@@ -205,9 +186,24 @@
             '';
 
             userSetupScript = /* bash */ ''
+              # Each effect starts at the merge. Accept only the exact main
+              # revision published by apply, even when retrying deploy.
+              getStateFile "${config.terranix.revisions}" "$TMPDIR/revisions"
+              git fetch --quiet --no-tags origin refs/heads/main
+              merge=$(git rev-parse HEAD)
+              target=$(git rev-parse FETCH_HEAD)
+              printf '%s\n' "$merge" "$target" | cmp -s - "$TMPDIR/revisions" || {
+                echo "Missing deployment revisions or main has moved since apply" >&2
+                exit 1
+              }
+              if [ "$target" != "$merge" ]; then
+                test "$(git show -s --format=%P "$target")" = "$merge"
+                git diff --quiet "$merge" "$target" -- . ':(exclude)vars/' ':(exclude)sops/'
+                git switch --detach "$target"
+              fi
+
               writeAgeKey
               writeSSHKey
-              setupGit
             '';
 
             effectScript = /* bash */ ''
@@ -221,16 +217,6 @@
               # Open SSH before activation. The old sshd may reject new
               # logins once the switch replaces its configuration.
               ${holdDeferredRestarts}
-
-              echo "Applying Terraform configuration"
-              ${lib.getExe terraformScript}
-
-              echo "Checking and commiting secrets"
-              git add vars/ sops/
-              if ! git diff --cached --quiet; then
-                git commit -m "chore(vars): sync secrets from terraform"
-                git push origin HEAD:refs/heads/main
-              fi
 
               echo "Updating clan machines"
               clan machines update \
